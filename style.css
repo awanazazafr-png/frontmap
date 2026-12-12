@@ -1,0 +1,75 @@
+:root{
+  --bg:#ffffff; --fg:#1b1f24; --muted:#5d6670; --line:#d9dee3; --accent:#1f6feb;
+  --shadow:0 -2px 12px rgba(0,0,0,.18);
+  --bar-h:110px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#15191e; --fg:#e8ecf0; --muted:#9aa4af; --line:#2c333b; --accent:#58a6ff;
+    --shadow:0 -2px 12px rgba(0,0,0,.6); color-scheme: dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#15191e; --fg:#e8ecf0; --muted:#9aa4af; --line:#2c333b; --accent:#58a6ff;
+  --shadow:0 -2px 12px rgba(0,0,0,.6); color-scheme: dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg)}
+#map{position:absolute;inset:0}
+
+button,select,input[type=date]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+button{cursor:pointer}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button:disabled{opacity:.45}
+select{padding:6px}
+
+/* кнопка настроек и подпись */
+.fab{position:absolute;z-index:9;top:calc(env(safe-area-inset-top,0px) + 8px);left:8px;width:44px;height:44px;padding:0;
+  display:flex;align-items:center;justify-content:center;border-radius:12px;box-shadow:0 2px 8px rgba(0,0,0,.3)}
+#titlePill{position:absolute;z-index:8;top:calc(env(safe-area-inset-top,0px) + 8px);left:60px;height:44px;display:flex;align-items:center;
+  padding:0 12px;border-radius:12px;background:var(--bg);border:1px solid var(--line);font-weight:600;font-size:14px}
+
+/* предупреждения */
+#notices{position:absolute;z-index:8;top:calc(env(safe-area-inset-top,0px) + 60px);left:8px;right:8px;display:flex;flex-direction:column;gap:6px;pointer-events:none}
+#banner,#err{pointer-events:auto;border-radius:8px;padding:8px 10px;font-size:13px}
+#banner{background:#fff3cd;color:#664d03;border:1px solid #ffda6a}
+#err{background:#fde8e8;color:#8a1c1c;border:1px solid #f5b5b5;white-space:pre-wrap}
+
+/* нижняя панель: только выбор даты */
+#bar{position:absolute;left:0;right:0;bottom:0;z-index:5;background:var(--bg);box-shadow:var(--shadow);
+  border-radius:14px 14px 0 0;padding:8px 12px calc(env(safe-area-inset-bottom,0px) + 8px)}
+.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
+.row.between{justify-content:space-between}
+.row.grow input[type=range]{flex:1;min-width:120px;height:32px}
+#datePick{font-size:18px;font-weight:600}
+.muted{color:var(--muted);font-size:12px}
+
+/* настройки */
+#settings{position:absolute;z-index:6;left:8px;right:8px;bottom:calc(var(--bar-h) + 8px);max-height:calc(100% - var(--bar-h) - 80px);
+  overflow:auto;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px 12px}
+label.chk{display:flex;align-items:center;gap:6px;font-size:14px}
+#stats{font-size:13px;line-height:1.45}
+#stats .s{margin:2px 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:baseline}
+details summary{cursor:pointer;font-size:14px;margin:6px 0}
+.legend div{font-size:13px;margin:3px 0}
+
+/* карточка объекта */
+#info{position:absolute;left:8px;right:8px;bottom:calc(var(--bar-h) + 8px);z-index:7;background:var(--bg);border:1px solid var(--line);
+  border-radius:12px;padding:10px 12px;box-shadow:var(--shadow);max-height:45%;overflow:auto;font-size:14px}
+#info h3{margin:0 0 4px;font-size:15px}
+#info a{color:var(--accent);word-break:break-all}
+.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;margin-right:4px}
+
+/* измерение площади */
+#measureChip{position:absolute;z-index:9;top:calc(env(safe-area-inset-top,0px) + 8px);left:60px;right:60px;background:var(--bg);
+  border:1px solid var(--line);border-radius:12px;padding:6px 10px;box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:13px}
+#measureChip .row{margin:4px 0 0}
+
+dialog{max-width:560px;width:calc(100% - 24px);border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);padding:14px 16px}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+dialog h2{margin-top:0;font-size:17px}
+dialog p,dialog li{font-size:14px;line-height:1.5}
+
+.maplibregl-ctrl-top-right{top:calc(env(safe-area-inset-top,0px) + 0px)}
