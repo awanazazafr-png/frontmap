@@ -3,76 +3,38 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Нейтральная карта фронта</title>
+<title>Карта</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<style>
-:root{
-  --bg:#ffffff; --fg:#1b1f24; --muted:#5d6670; --line:#d9dee3; --accent:#1f6feb;
-  --shadow:0 -2px 12px rgba(0,0,0,.18);
-}
-@media (prefers-color-scheme: dark){
-  :root{ --bg:#15191e; --fg:#e8ecf0; --muted:#9aa4af; --line:#2c333b; --accent:#58a6ff; --shadow:0 -2px 12px rgba(0,0,0,.6); }
-}
-*{box-sizing:border-box}
-html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg)}
-#map{position:absolute;inset:0}
-.top{position:absolute;top:0;left:0;right:0;display:flex;gap:8px;align-items:center;justify-content:space-between;
-  padding:calc(env(safe-area-inset-top,0px) + 8px) 10px 8px;background:var(--bg);border-bottom:1px solid var(--line);z-index:5}
-.top b{font-size:15px}
-button{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
-button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-button:disabled{opacity:.45}
-#banner{position:absolute;top:calc(env(safe-area-inset-top,0px) + 56px);left:8px;right:8px;z-index:4;background:#fff3cd;color:#664d03;
-  border:1px solid #ffda6a;border-radius:8px;padding:8px 10px;font-size:13px}
-#err{position:absolute;top:calc(env(safe-area-inset-top,0px) + 96px);left:8px;right:8px;z-index:6;background:#fde8e8;color:#8a1c1c;
-  border:1px solid #f5b5b5;border-radius:8px;padding:8px 10px;font-size:13px;white-space:pre-wrap}
-#panel{position:absolute;left:0;right:0;bottom:0;z-index:5;background:var(--bg);box-shadow:var(--shadow);
-  border-radius:14px 14px 0 0;padding:10px 12px calc(env(safe-area-inset-bottom,0px) + 10px);max-height:46vh;overflow:auto}
-.row{display:flex;gap:8px;align-items:center;margin:6px 0;flex-wrap:wrap}
-.row.grow input[type=range]{flex:1;min-width:120px;height:32px}
-#dateLabel{font-weight:600;min-width:92px;text-align:center}
-label.chk{display:flex;align-items:center;gap:6px;font-size:14px}
-select{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:6px}
-#stats{font-size:13px;line-height:1.45}
-#stats .s{margin:2px 0}
-.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:baseline}
-.muted{color:var(--muted);font-size:12px}
-details summary{cursor:pointer;font-size:14px;margin:6px 0}
-.legend div{font-size:13px;margin:3px 0}
-#info{position:absolute;left:8px;right:8px;bottom:calc(46vh + 8px);z-index:6;background:var(--bg);border:1px solid var(--line);
-  border-radius:12px;padding:10px 12px;box-shadow:var(--shadow);max-height:34vh;overflow:auto;font-size:14px}
-#info h3{margin:0 0 4px;font-size:15px}
-#info a{color:var(--accent);word-break:break-all}
-.badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;margin-right:4px}
-dialog{max-width:560px;width:calc(100% - 24px);border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--fg);padding:14px 16px}
-dialog::backdrop{background:rgba(0,0,0,.45)}
-dialog h2{margin-top:0;font-size:17px}
-dialog p,dialog li{font-size:14px;line-height:1.5}
-.maplibregl-ctrl-top-right{top:calc(env(safe-area-inset-top,0px) + 52px)}
-</style>
+<link rel="stylesheet" href="style.css?v=1">
 </head>
 <body>
 <div id="map"></div>
 
-<div class="top">
-  <b>Нейтральная карта фронта</b>
-  <button id="btnMethod">Методика</button>
+<button id="btnSettings" class="fab" aria-label="Настройки" aria-expanded="false">
+  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
+</button>
+<div id="titlePill" hidden></div>
+
+<div id="notices">
+  <div id="banner" hidden>ДЕМО-ДАННЫЕ: фигуры нарисованы для проверки сайта и не отражают реальную обстановку.</div>
+  <div id="err" hidden></div>
 </div>
-<div id="banner" hidden>ДЕМО-ДАННЫЕ: фигуры в открытом море нарисованы для проверки сайта и не отражают реальную обстановку.</div>
-<div id="err" hidden></div>
+
+<div id="measureChip" hidden>
+  <span id="measureOut"></span>
+  <div class="row">
+    <button id="btnMeasureDone">Сбросить</button>
+    <button id="btnMeasureStop" class="primary">Готово</button>
+  </div>
+</div>
 
 <aside id="info" hidden></aside>
 
-<section id="panel">
-  <div class="row grow">
-    <button id="prev" aria-label="Предыдущая дата">◀</button>
-    <input id="slider" type="range" min="0" max="0" value="0" step="1" aria-label="Дата">
-    <button id="next" aria-label="Следующая дата">▶</button>
-  </div>
-  <div class="row"><span id="dateLabel">—</span><span class="muted" id="dateHint"></span></div>
+<section id="settings" hidden>
+  <div class="row between"><b data-t="settings">Настройки</b><button id="btnSettingsClose" aria-label="Закрыть">✕</button></div>
   <div class="row">
-    <label class="chk"><input type="checkbox" id="chkFront" checked> Зоны и линии</label>
-    <label class="chk"><input type="checkbox" id="chkEvents" checked> События за</label>
+    <label class="chk"><input type="checkbox" id="chkFront" checked> <span data-t="layersFront">Зоны и линии</span></label>
+    <label class="chk"><input type="checkbox" id="chkEvents" checked> <span data-t="layersEvents">События за</span></label>
     <select id="evWindow" aria-label="Окно событий">
       <option value="7">7 дней</option>
       <option value="30">30 дней</option>
@@ -81,15 +43,30 @@ dialog p,dialog li{font-size:14px;line-height:1.5}
     </select>
   </div>
   <div id="stats"></div>
-  <div class="row">
-    <button id="btnMeasure">Измерить площадь</button>
-    <button id="btnMeasureDone" hidden>Сбросить</button>
-    <span id="measureOut" class="muted"></span>
-  </div>
+  <div class="row"><button id="btnMeasure" data-t="measure">Измерить площадь</button></div>
   <details class="legend">
-    <summary>Условные обозначения</summary>
+    <summary data-t="legend">Условные обозначения</summary>
     <div id="legend"></div>
   </details>
+  <div class="row">
+    <span class="muted" data-t="theme">Тема</span>
+    <button data-theme-btn="auto" data-t="themeAuto">Авто</button>
+    <button data-theme-btn="light" data-t="themeLight">Светлая</button>
+    <button data-theme-btn="dark" data-t="themeDark">Тёмная</button>
+  </div>
+  <div class="row"><button id="btnMethod" data-t="method" hidden>Методика</button></div>
+</section>
+
+<section id="bar">
+  <div class="row grow">
+    <button id="prev" aria-label="Предыдущая дата">◀</button>
+    <input id="slider" type="range" min="0" max="0" value="0" step="1" aria-label="Дата">
+    <button id="next" aria-label="Следующая дата">▶</button>
+  </div>
+  <div class="row">
+    <input id="datePick" type="date" aria-label="Выбрать дату">
+    <span class="muted" id="dateHint"></span>
+  </div>
 </section>
 
 <dialog id="method">
@@ -107,337 +84,8 @@ dialog p,dialog li{font-size:14px;line-height:1.5}
 </dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script>
-// <logic>
-const STATUS = {
-  geolocated: {label: 'Геолокация', hint: 'место привязано по видео или снимкам', op: 0.55, color: '#1e8449'},
-  agreed:     {label: 'Согласовано', hint: 'подтверждают источники обеих сторон', op: 0.55, color: '#1e8449'},
-  claimed:    {label: 'Заявлено', hint: 'заявление одной стороны, без подтверждения', op: 0.25, color: '#d68910'},
-  disputed:   {label: 'Спорно', hint: 'заявления противоречат друг другу', op: 0.3, color: '#7d3c98'}
-};
-const SIDE = {
-  ru:   {label: 'Контроль РФ', color: '#d64541'},
-  ua:   {label: 'Контроль ВСУ', color: '#2f6fd6'},
-  none: {label: 'Не определён', color: '#7f8c8d'}
-};
-const DATA_FILES = [
-  'Based War Map1.json',
-  'Based War Map2.json',
-  'Based War Map3.json'
-];
-const DEFAULT_DATE = '2026-12-09';
-const R_EARTH = 6378137;
-const rad = d => d * Math.PI / 180;
-
-function esc(s) {
-  return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-}
-function ringArea(ring) {
-  if (!ring || ring.length < 4) return 0;
-  let t = 0;
-  for (let i = 0; i < ring.length - 1; i++) {
-    const a = ring[i], b = ring[i + 1];
-    t += rad(b[0] - a[0]) * (2 + Math.sin(rad(a[1])) + Math.sin(rad(b[1])));
-  }
-  return Math.abs(t * R_EARTH * R_EARTH / 2) / 1e6;
-}
-function polyArea(rings) {
-  if (!rings || !rings.length) return 0;
-  let a = ringArea(rings[0]);
-  for (let i = 1; i < rings.length; i++) a -= ringArea(rings[i]);
-  return Math.max(0, a);
-}
-function geomAreaKm2(g) {
-  if (!g) return 0;
-  if (g.type === 'Polygon') return polyArea(g.coordinates);
-  if (g.type === 'MultiPolygon') return g.coordinates.reduce((s, p) => s + polyArea(p), 0);
-  return 0;
-}
-function snapshotDates(features) {
-  return [...new Set(features.map(f => f.properties && f.properties.date).filter(Boolean))].sort();
-}
-function aggregate(features, date) {
-  const out = {};
-  for (const f of features) {
-    const p = f.properties || {};
-    if (p.date !== date) continue;
-    const side = SIDE[p.side] ? p.side : 'none';
-    const st = STATUS[p.status] ? p.status : 'claimed';
-    out[side] = out[side] || {};
-    out[side][st] = (out[side][st] || 0) + geomAreaKm2(f.geometry);
-  }
-  return out;
-}
-function windowStart(dateStr, days) {
-  const d = new Date(dateStr + 'T00:00:00Z');
-  d.setUTCDate(d.getUTCDate() - days);
-  return d.toISOString().slice(0, 10);
-}
-function fmtDate(s) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || '');
-  return m ? `${m[3]}.${m[2]}.${m[1]}` : (s || '—');
-}
-function safeLinks(text) {
-  return String(text || '').split(/[\n;\s]+/).map(s => s.trim()).filter(s => /^https?:\/\//i.test(s));
-}
-function pickDate(hash, dates) {
-  const h = (hash || '').replace(/^#/, '');
-  const i = dates.indexOf(h);
-  return i >= 0 ? i : Math.max(0, dates.length - 1);
-}
-function bboxOf(features) {
-  let b = [Infinity, Infinity, -Infinity, -Infinity];
-  const walk = c => {
-    if (typeof c[0] === 'number') {
-      b = [Math.min(b[0], c[0]), Math.min(b[1], c[1]), Math.max(b[2], c[0]), Math.max(b[3], c[1])];
-    } else c.forEach(walk);
-  };
-  features.forEach(f => f.geometry && walk(f.geometry.coordinates));
-  return b[0] === Infinity ? null : b;
-}
-function fmtKm2(v) { return Math.round(v).toLocaleString('ru-RU') + ' км²'; }
-
-// Нормализация свойств из Google My Maps / KML
-function cleanText(raw) {
-  if (!raw) return '';
-  const str = typeof raw === 'object' && raw.value ? raw.value : String(raw);
-  return str.replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').trim();
-}
-function extractDate(p, text) {
-  if (p.date && /^\d{4}-\d{2}-\d{2}$/.test(p.date)) return p.date;
-  const full = /\b(20\d{2})-(\d{2})-(\d{2})\b/.exec(text);
-  if (full) return full[0];
-  const dmy = /\b(\d{2})\.(\d{2})\.(20\d{2})\b/.exec(text);
-  if (dmy) return `${dmy[3]}-${dmy[2]}-${dmy[1]}`;
-  const dm = /\b(\d{2})\.(\d{2})\b/.exec(text);
-  if (dm) return `2026-${dm[2]}-${dm[1]}`;
-  return DEFAULT_DATE;
-}
-function inferSide(p) {
-  if (p.side && SIDE[p.side]) return p.side;
-  const c = String(p.fill || p.stroke || p['icon-color'] || '').toLowerCase();
-  if (c.includes('a52714') || c.includes('d64541') || c.includes('ff0000') || c.includes('c62828')) return 'ru';
-  if (c.includes('01579b') || c.includes('0288d1') || c.includes('2f6fd6') || c.includes('1565c0')) return 'ua';
-  return 'none';
-}
-function inferStatus(p, text) {
-  if (p.status && STATUS[p.status]) return p.status;
-  const low = text.toLowerCase();
-  if (low.includes('не підтверджено') || low.includes('спорно')) return 'disputed';
-  if (low.includes('підтв') || low.includes('супутник') || low.includes('фото') || low.includes('відео')) return 'geolocated';
-  return 'claimed';
-}
-function normalizeFeature(f, idx) {
-  const p = Object.assign({}, f.properties || {});
-  const text = cleanText(p.text || p.description || p.note);
-  const title = cleanText(p.title || p.name) || ('Объект #' + (idx + 1));
-  p.title = title;
-  p.name = title;
-  p.text = text;
-  p.note = text;
-  p.date = extractDate(p, text);
-  p.side = inferSide(p);
-  p.status = inferStatus(p, text);
-  p.fid = p.fid || ('f_' + idx);
-  p.eid = p.eid || ('e_' + idx);
-  return {type: 'Feature', geometry: f.geometry, properties: p};
-}
-// </logic>
-
-const $ = id => document.getElementById(id);
-function showError(msg) { const e = $('err'); e.hidden = false; e.textContent = (e.textContent ? e.textContent + '\n' : '') + msg; }
-window.addEventListener('error', ev => showError('Ошибка: ' + ev.message));
-window.addEventListener('unhandledrejection', ev => showError('Ошибка: ' + (ev.reason && ev.reason.message || ev.reason)));
-
-const STYLE_URL = 'https://tiles.openfreemap.org/styles/positron';
-const RASTER_STYLE = {
-  version: 8,
-  sources: {osm: {type: 'raster', tileSize: 256, tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'], attribution: '© OpenStreetMap'}},
-  layers: [{id: 'osm', type: 'raster', source: 'osm'}]
-};
-async function pickStyle() {
-  try {
-    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 6000);
-    const r = await fetch(STYLE_URL, {signal: ctl.signal}); clearTimeout(t);
-    if (r.ok) return STYLE_URL;
-  } catch (e) {}
-  showError('Подложка OpenFreeMap недоступна, показываю запасную карту OpenStreetMap.');
-  return RASTER_STYLE;
-}
-async function loadJson(url) {
-  const r = await fetch(encodeURI(url), {cache: 'no-cache'});
-  if (!r.ok) throw new Error(url + ': HTTP ' + r.status);
-  return r.json();
-}
-
-(async function main() {
-  if (!window.maplibregl) { showError('Не загрузилась библиотека карты. Проверь интернет и обнови страницу.'); return; }
-
-  const loaded = await Promise.all(
-    DATA_FILES.map(f => loadJson(f).catch(err => { showError('Файл ' + f + ' не загружен: ' + err.message); return {features: []}; }))
-  );
-
-  const rawFeatures = loaded.flatMap(fc => fc.features || []).filter(f => f && f.geometry);
-  const allFeatures = rawFeatures.map((f, i) => normalizeFeature(f, i));
-
-  const frontFeatures = allFeatures.filter(f => ['Polygon', 'MultiPolygon', 'LineString', 'MultiLineString'].includes(f.geometry.type));
-  const eventFeatures = allFeatures.filter(f => ['Point', 'MultiPoint'].includes(f.geometry.type));
-
-  const frontById = {}; frontFeatures.forEach(f => { frontById[f.properties.fid] = f; });
-  const eventById = {}; eventFeatures.forEach(f => { eventById[f.properties.eid] = f; });
-
-  const dates = snapshotDates(allFeatures);
-  if (!dates.length) dates.push(DEFAULT_DATE);
-  if (allFeatures.some(f => f.properties && f.properties.demo)) $('banner').hidden = false;
-
-  $('legend').innerHTML =
-    Object.entries(SIDE).map(([k, v]) => `<div><span class="dot" style="background:${v.color}"></span>${esc(v.label)}</div>`).join('') +
-    Object.entries(STATUS).map(([k, v]) => `<div><b>${esc(v.label)}</b>: ${esc(v.hint)}</div>`).join('') +
-    '<div class="muted">Сплошной контур: подтверждено. Пунктир: заявлено. Точки: спорно. Круги: события.</div>';
-
-  const style = await pickStyle();
-  const map = new maplibregl.Map({container: 'map', style, center: [32, 48.5], zoom: 5, attributionControl: {compact: true}});
-  map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-right');
-
-  let cur = pickDate(location.hash, dates);
-  const curDate = () => dates[cur] || DEFAULT_DATE;
-
-  const isPoly = ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']];
-  const dateF = () => ['any', ['==', ['get', 'date'], curDate()], ['==', ['get', 'date'], DEFAULT_DATE]];
-  const stIs = (...a) => ['any', ...a.map(s => ['==', ['get', 'status'], s])];
-
-  function applyFilters() {
-    if (!map.getLayer('front-fill')) return;
-    map.setFilter('front-fill', ['all', isPoly, dateF()]);
-    map.setFilter('front-line-solid', ['all', dateF(), stIs('geolocated', 'agreed')]);
-    map.setFilter('front-line-dash', ['all', dateF(), stIs('claimed')]);
-    map.setFilter('front-line-dot', ['all', dateF(), stIs('disputed')]);
-    const days = parseInt($('evWindow').value, 10);
-    const d = curDate();
-    map.setFilter('events', ['all', ['<=', ['get', 'date'], d], ['>=', ['get', 'date'], windowStart(d, days)]]);
-    const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    ['front-fill', 'front-line-solid', 'front-line-dash', 'front-line-dot'].forEach(id => vis(id, $('chkFront').checked));
-    vis('events', $('chkEvents').checked);
-  }
-
-  function renderStats() {
-    const d = curDate();
-    const polyFeatures = frontFeatures.filter(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
-    if (!polyFeatures.length) {
-      $('stats').innerHTML = `<span class="muted">Линий и контуров: ${frontFeatures.length}, точек: ${eventFeatures.length}.</span>`;
-      return;
-    }
-    const agg = aggregate(polyFeatures, d);
-    const rows = Object.entries(agg).map(([side, st]) => {
-      const conf = (st.geolocated || 0) + (st.agreed || 0);
-      const parts = [];
-      if (conf) parts.push(`подтверждено ${fmtKm2(conf)}`);
-      if (st.claimed) parts.push(`заявлено ${fmtKm2(st.claimed)}`);
-      if (st.disputed) parts.push(`спорно ${fmtKm2(st.disputed)}`);
-      return `<div class="s"><span class="dot" style="background:${SIDE[side].color}"></span><b>${esc(SIDE[side].label)}</b>: ${parts.join(' · ')}</div>`;
-    });
-    $('stats').innerHTML = (rows.join('') || '<span class="muted">На эту дату полигонов нет.</span>') +
-      '<div class="muted">Площади приблизительные, по нарисованным контурам.</div>';
-  }
-
-  function setDate(i, fromUser) {
-    cur = Math.max(0, Math.min(dates.length - 1, i));
-    $('slider').value = cur;
-    $('dateLabel').textContent = fmtDate(curDate());
-    $('dateHint').textContent = dates.length ? `снимок ${cur + 1} из ${dates.length}` : '';
-    $('prev').disabled = cur <= 0; $('next').disabled = cur >= dates.length - 1;
-    if (curDate() && fromUser) history.replaceState(null, '', '#' + curDate());
-    applyFilters(); renderStats(); $('info').hidden = true;
-  }
-
-  function showInfo(html) { const i = $('info'); i.innerHTML = html + '<div class="row"><button id="infoClose">Закрыть</button></div>'; i.hidden = false; $('infoClose').onclick = () => { i.hidden = true; }; }
-  function srcList(text) { const l = safeLinks(text); return l.length ? '<ul>' + l.map(u => `<li><a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a></li>`).join('') + '</ul>' : ''; }
-
-  map.on('load', () => {
-    const firstSymbol = (map.getStyle().layers || []).find(l => l.type === 'symbol');
-    const before = firstSymbol ? firstSymbol.id : undefined;
-    map.addSource('front', {type: 'geojson', data: {type: 'FeatureCollection', features: frontFeatures}});
-    map.addSource('events', {type: 'geojson', data: {type: 'FeatureCollection', features: eventFeatures}});
-    map.addSource('measure', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
-
-    const sideColor = ['coalesce', ['get', 'stroke'], ['get', 'fill'], ['match', ['get', 'side'], 'ru', SIDE.ru.color, 'ua', SIDE.ua.color, SIDE.none.color]];
-    const fillColor = ['coalesce', ['get', 'fill'], ['match', ['get', 'side'], 'ru', SIDE.ru.color, 'ua', SIDE.ua.color, SIDE.none.color]];
-
-    map.addLayer({id: 'front-fill', type: 'fill', source: 'front', paint: {
-      'fill-color': fillColor,
-      'fill-opacity': ['match', ['get', 'status'], 'geolocated', 0.45, 'agreed', 0.45, 'claimed', 0.25, 'disputed', 0.3, 0.25]}}, before);
-    map.addLayer({id: 'front-line-solid', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2.2}}, before);
-    map.addLayer({id: 'front-line-dash', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [3, 2]}}, before);
-    map.addLayer({id: 'front-line-dot', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [1, 2]}}, before);
-    map.addLayer({id: 'events', type: 'circle', source: 'events', paint: {
-      'circle-radius': 6.5, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
-      'circle-color': ['coalesce', ['get', 'icon-color'], ['match', ['get', 'status'], 'geolocated', STATUS.geolocated.color, 'agreed', STATUS.agreed.color, 'claimed', STATUS.claimed.color, 'disputed', STATUS.disputed.color, '#7f8c8d']]}});
-    map.addLayer({id: 'measure-fill', type: 'fill', source: 'measure', filter: ['==', ['geometry-type'], 'Polygon'], paint: {'fill-color': '#f1c40f', 'fill-opacity': 0.25}});
-    map.addLayer({id: 'measure-line', type: 'line', source: 'measure', paint: {'line-color': '#b7950b', 'line-width': 2.5}});
-    map.addLayer({id: 'measure-pts', type: 'circle', source: 'measure', filter: ['==', ['geometry-type'], 'Point'], paint: {'circle-radius': 5, 'circle-color': '#f1c40f', 'circle-stroke-width': 2, 'circle-stroke-color': '#7d6608'}});
-
-    const bb = bboxOf([...frontFeatures, ...eventFeatures]);
-    if (bb) map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: {top: 80, bottom: 260, left: 40, right: 40}, maxZoom: 7, duration: 0});
-
-    $('slider').max = Math.max(0, dates.length - 1);
-    $('slider').disabled = dates.length < 2;
-    setDate(cur, false);
-  });
-
-  let measuring = false, pts = [];
-  map.on('click', e => {
-    if (measuring) { pts.push([e.lngLat.lng, e.lngLat.lat]); drawMeasure(); return; }
-    const queryLayers = ['events', 'front-fill', 'front-line-solid', 'front-line-dash', 'front-line-dot']
-      .filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
-    const hits = map.queryRenderedFeatures(e.point, {layers: queryLayers});
-    if (!hits.length) { $('info').hidden = true; return; }
-    const h = hits[0], p = h.properties;
-    if (h.layer.id === 'events') {
-      const ev = eventById[p.eid] || {properties: p}, q = ev.properties;
-      const st = STATUS[q.status] || STATUS.claimed;
-      showInfo(`<h3>${esc(q.title || 'Событие')}</h3><div><span class="badge">${esc(st.label)}</span><span class="badge">${esc(fmtDate(q.date))}</span></div>` +
-        `<p style="white-space:pre-line">${esc(q.text || '')}</p>${srcList(q.sources || q.text)}`);
-    } else {
-      const fr = frontById[p.fid] || {properties: p}, q = fr.properties;
-      const st = STATUS[q.status] || STATUS.claimed, sd = SIDE[q.side] || SIDE.none;
-      const area = geomAreaKm2(fr.geometry);
-      showInfo(`<h3>${esc(q.name || 'Зона')}</h3><div><span class="badge">${esc(sd.label)}</span><span class="badge">${esc(st.label)}</span></div>` +
-        `${q.note ? '<p style="white-space:pre-line">' + esc(q.note) + '</p>' : ''}${srcList(q.sources || q.note)}` +
-        (area > 0 ? `<div class="muted">Площадь контура: ${fmtKm2(area)}</div>` : ''));
-    }
-  });
-  map.on('mouseenter', 'front-fill', () => { if (!measuring) map.getCanvas().style.cursor = 'pointer'; });
-  map.on('mouseleave', 'front-fill', () => { map.getCanvas().style.cursor = ''; });
-  map.on('mouseenter', 'events', () => { if (!measuring) map.getCanvas().style.cursor = 'pointer'; });
-  map.on('mouseleave', 'events', () => { map.getCanvas().style.cursor = ''; });
-
-  function drawMeasure() {
-    const feats = pts.map(c => ({type: 'Feature', properties: {}, geometry: {type: 'Point', coordinates: c}}));
-    if (pts.length >= 3) feats.push({type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: [[...pts, pts[0]]]}});
-    else if (pts.length === 2) feats.push({type: 'Feature', properties: {}, geometry: {type: 'LineString', coordinates: pts}});
-    map.getSource('measure').setData({type: 'FeatureCollection', features: feats});
-    $('measureOut').textContent = pts.length >= 3
-      ? `Площадь: ${fmtKm2(ringArea([...pts, pts[0]]))} (точек: ${pts.length})`
-      : `Ставь точки на карте (сейчас ${pts.length}, нужно минимум 3)`;
-  }
-  $('btnMeasure').onclick = () => {
-    measuring = !measuring; pts = [];
-    $('btnMeasure').classList.toggle('primary', measuring);
-    $('btnMeasure').textContent = measuring ? 'Измерение включено' : 'Измерить площадь';
-    $('btnMeasureDone').hidden = !measuring; $('info').hidden = true;
-    map.getCanvas().style.cursor = measuring ? 'crosshair' : '';
-    if (measuring) drawMeasure(); else { map.getSource('measure').setData({type: 'FeatureCollection', features: []}); $('measureOut').textContent = ''; }
-  };
-  $('btnMeasureDone').onclick = () => { pts = []; drawMeasure(); };
-
-  $('slider').oninput = e => setDate(parseInt(e.target.value, 10), true);
-  $('prev').onclick = () => setDate(cur - 1, true);
-  $('next').onclick = () => setDate(cur + 1, true);
-  $('chkFront').onchange = $('chkEvents').onchange = $('evWindow').onchange = applyFilters;
-  $('btnMethod').onclick = () => $('method').showModal();
-  window.addEventListener('hashchange', () => { if (map.loaded()) setDate(pickDate(location.hash, dates), false); });
-})();
-</script>
+<script src="config.js?v=1"></script>
+<script src="app.js?v=1"></script>
 <noscript>Для карты нужен JavaScript.</noscript>
 </body>
 </html>
