@@ -3,15 +3,13 @@
 window.CONFIG = {
   siteTitle: 'Карта',      // название вкладки в браузере
   title: '',               // надпись на карте. Пусто = ничего не показывать
-  showMethod: false,       // кнопка «Методика» в настройках: true = показать, false = скрыть
-  theme: 'auto',           // 'auto' (как в телефоне), 'light' (светлая) или 'dark' (тёмная)
+  theme: 'auto',           // 'auto' (как в телефоне), 'light' (светлая), 'dark' (тёмная) или 'sat' (спутник)
 
-  // Файлы с данными (лежат в этой же папке репозитория).
-  // label = как слой называется в настройках. Переименуй под содержимое файла.
-  files: [
-    {file: 'Based War Map1.json', label: 'Слой 1'},
-    {file: 'Based War Map2.json', label: 'Слой 2'},
-    {file: 'Based War Map3.json', label: 'Слой 3'}
+  // Файлы с данными (лежат в этой же папке репозитория)
+  dataFiles: [
+    'Based War Map1.json',
+    'Based War Map2.json',
+    'Based War Map3.json'
   ],
   defaultDate: '2026-12-09',   // дата для объектов, у которых дата не найдена
   strikesWindowDays: 100000,   // сколько дней назад до выбранной даты показывать удары (100000 = все)
@@ -19,9 +17,34 @@ window.CONFIG = {
   // Какие жёлтые контуры считать городами (оттенок 0-360, насыщенность 0-1)
   cities: {hueMin: 40, hueMax: 70, minSat: 0.5},
 
-  // Подложка карты (OpenFreeMap)
+  // Значки точек, как в Google Maps: форма (plane, burst, factory, anchor, shield, dot) и цвет.
+  // Значок выбирается по словам в названии и описании точки. Первое совпадение побеждает.
+  // Если у точки в данных есть поле icon или marker-symbol с id или названием значка, берётся оно.
+  icons: [
+    {id: 'airport',  label: 'Аэропорт, аэродром',  glyph: 'plane',   color: '#1a73e8',
+     words: ['аэропорт', 'аеропорт', 'аэродром', 'аеродром', 'авиабаз', 'авіабаз', 'airport', 'airfield', 'air base']},
+    {id: 'port',     label: 'Порт',                glyph: 'anchor',  color: '#0b8043',
+     words: ['порт ', 'порту', 'порта', 'причал', 'seaport', 'harbor']},
+    {id: 'industry', label: 'НПЗ, завод, склад',   glyph: 'factory', color: '#7b1fa2',
+     words: ['нпз', 'завод', 'нефтебаз', 'нафтобаз', 'нафтопереробн', 'refinery', 'склад', 'депо', 'подстанц', 'електропідстанц']},
+    {id: 'military', label: 'Военный объект',      glyph: 'shield',  color: '#5f6368',
+     words: ['штаб', 'бригад', 'полигон', 'полігон', 'пво', 'ппо', 'зрк', 'військов', 'военн', 'military', 'пункт управ']},
+    {id: 'strike',   label: 'Удар, взрыв',         glyph: 'burst',   color: '#d93025',
+     words: ['удар', 'вибух', 'взрыв', 'ракет', 'бпла', 'дрон', 'шахед', 'атак', 'обстрел', 'обстріл', 'приліт', 'прилёт', 'strike', 'explosion', 'missile', 'drone']}
+  ],
+
+  // Подложка карты
   styleLight: 'https://tiles.openfreemap.org/styles/positron',
   styleDark: 'https://tiles.openfreemap.org/styles/dark',
+  satellite: {
+    tiles: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    labels: 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',   // подписи поверх снимков, '' = без подписей
+    maxzoom: 18,
+    attribution: 'Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+  },
+
+  // Поиск городов по названию (OpenStreetMap Nominatim)
+  geocoder: {url: 'https://nominatim.openstreetmap.org/search', lang: 'ru,uk', limit: 5},
 
   // Стороны: подпись и цвет
   sides: {
@@ -30,12 +53,12 @@ window.CONFIG = {
     none: {label: 'Серая зона',           color: '#7f8c8d'}
   },
 
-  // Статусы: подпись, пояснение, прозрачность заливки и цвет точек
+  // Статусы: подпись, прозрачность заливки и цвет значков по умолчанию
   statuses: {
-    geolocated: {label: 'Геолокация',  hint: 'место привязано по видео или снимкам',        op: 0.45, color: '#1e8449'},
-    agreed:     {label: 'Согласовано', hint: 'подтверждают источники обеих сторон',         op: 0.45, color: '#1e8449'},
-    claimed:    {label: 'Заявлено',    hint: 'заявление одной стороны, без подтверждения',  op: 0.25, color: '#d68910'},
-    disputed:   {label: 'Спорно',      hint: 'заявления противоречат друг другу',           op: 0.30, color: '#7d3c98'}
+    geolocated: {label: 'Геолокация',  op: 0.45, color: '#1e8449'},
+    agreed:     {label: 'Согласовано', op: 0.45, color: '#1e8449'},
+    claimed:    {label: 'Заявлено',    op: 0.25, color: '#d68910'},
+    disputed:   {label: 'Спорно',      op: 0.30, color: '#7d3c98'}
   },
 
   // Надписи интерфейса
@@ -50,11 +73,11 @@ window.CONFIG = {
     layersOblast: 'Границы областей',
     layersRaion: 'Границы районов',
     measure: 'Измерить площадь',
+    measureDist: 'Измерить расстояние',
     legend: 'Условные обозначения',
-    legendNote: 'Сплошной контур: подтверждено. Пунктир: заявлено. Точки: спорно. Круги: удары.',
-    theme: 'Тема',
+    theme: 'Карта',
     themeLight: 'Светлая',
     themeDark: 'Тёмная',
-    method: 'Методика'
+    themeSat: 'Спутник'
   }
 };
