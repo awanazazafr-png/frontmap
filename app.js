@@ -4,7 +4,7 @@
 const C = window.CONFIG || {};
 const STATUS = C.statuses || {};
 const SIDE = C.sides || {};
-const DATA_FILES = C.dataFiles || [];
+const FILES = C.files || (C.dataFiles || []).map(f => ({file: f, label: f}));
 const DEFAULT_DATE = C.defaultDate || '2026-12-09';
 const R_EARTH = 6378137;
 const rad = d => d * Math.PI / 180;
@@ -90,6 +90,29 @@ function bboxOf(features) {
 }
 function fmtKm2(v) { return Math.round(v).toLocaleString('ru-RU') + ' км²'; }
 
+// ---- города: жёлтые контуры в данных
+function hexToHsl(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  const r = (n >> 16 & 255) / 255, g = (n >> 8 & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d !== 0) {
+    if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4;
+    h *= 60; if (h < 0) h += 360;
+  }
+  return {h, s, l};
+}
+function isCityColor(hex) {
+  const c = hexToHsl(hex);
+  const k = C.cities || {};
+  if (!c) return false;
+  return c.h >= (k.hueMin != null ? k.hueMin : 40) && c.h <= (k.hueMax != null ? k.hueMax : 70) &&
+    c.s >= (k.minSat != null ? k.minSat : 0.5) && c.l >= 0.3 && c.l <= 0.9;
+}
+
 // Нормализация свойств из Google My Maps / KML
 function cleanText(raw) {
   if (!raw) return '';
@@ -133,7 +156,87 @@ function normalizeFeature(f, idx) {
   p.status = inferStatus(p, text);
   p.fid = p.fid || ('f_' + idx);
   p.eid = p.eid || ('e_' + idx);
+  const isPoint = f.geometry && /Point/.test(f.geometry.type);
+  p.kind = (!isPoint && isCityColor(p.fill || p.stroke)) ? 'city' : 'zone';
   return {type: 'Feature', geometry: f.geometry, properties: p};
+}
+
+// ---- координаты: «46.659, 32.725», градусы-минуты-секунды, ссылка Google Maps
+function parseCoordinates(text) {
+  const s = String(text || '').trim();
+  if (!s) return null;
+  let lat, lon;
+  const url = /[@?&]q=(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/.exec(s) || /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(s);
+  if (url) { lat = +url[1]; lon = +url[2]; }
+  else if (/[°º]/.test(s)) {
+    const re = /(\d{1,3})\s*[°º]\s*(?:(\d{1,2}(?:[.,]\d+)?)\s*['′’]\s*)?(?:(\d{1,2}(?:[.,]\d+)?)\s*(?:["″”]|'')\s*)?([NSEWnsewСЮВЗсювз])?/g;
+    const parts = [];
+    let m;
+    while ((m = re.exec(s)) && parts.length < 2) {
+      let v = +m[1] + (m[2] ? +m[2].replace(',', '.') / 60 : 0) + (m[3] ? +m[3].replace(',', '.') / 3600 : 0);
+      const h = (m[4] || '').toUpperCase();
+      if (h === 'S' || h === 'W' || h === 'Ю' || h === 'З') v = -v;
+      parts.push({v, h});
+    }
+    if (parts.length !== 2) return null;
+    const isLat = h => h === 'N' || h === 'S' || h === 'С' || h === 'Ю';
+    const isLon = h => h === 'E' || h === 'W' || h === 'В' || h === 'З';
+    if (isLon(parts[0].h) && isLat(parts[1].h)) { lon = parts[0].v; lat = parts[1].v; }
+    else { lat = parts[0].v; lon = parts[1].v; }
+  } else {
+    const nums = s.match(/[-+]?\d+(?:[.,]\d+)?/g);
+    if (!nums || nums.length !== 2) return null;
+    lat = parseFloat(nums[0].replace(',', '.')); lon = parseFloat(nums[1].replace(',', '.'));
+  }
+  if (!isFinite(lat) || !isFinite(lon)) return null;
+  if (Math.abs(lat) > 90 && Math.abs(lon) <= 90) { const t = lat; lat = lon; lon = t; }
+  if (Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+  return {lat: Math.round(lat * 1e6) / 1e6, lon: Math.round(lon * 1e6) / 1e6};
+}
+
+// ---- границы областей и районов в подложке: ищем слои по условию admin_level
+function evalFilter(f, props) {
+  if (!Array.isArray(f) || !f.length) return true;
+  const op = f[0];
+  const key = k => (typeof k === 'string' ? props[k] : (Array.isArray(k) && k[0] === 'get' ? props[k[1]] : undefined));
+  const lit = v => (Array.isArray(v) && v[0] === 'literal' ? v[1] : v);
+  switch (op) {
+    case 'all': return f.slice(1).every(x => evalFilter(x, props));
+    case 'any': return f.slice(1).some(x => evalFilter(x, props));
+    case 'none': return !f.slice(1).some(x => evalFilter(x, props));
+    case '!': return !evalFilter(f[1], props);
+    case '==': case '!=': case '<': case '<=': case '>': case '>=': {
+      const a = key(f[1]), b = lit(f[2]);
+      if (a === undefined) return true;        // свойство нам неизвестно: считаем, что подходит
+      if (op === '==') return a === b;
+      if (op === '!=') return a !== b;
+      if (op === '<') return a < b;
+      if (op === '<=') return a <= b;
+      if (op === '>') return a > b;
+      return a >= b;
+    }
+    case 'in': case '!in': {
+      const a = key(f[1]);
+      if (a === undefined) return true;
+      const vals = (Array.isArray(f[2]) && f.length === 3) ? lit(f[2]) : f.slice(2);
+      const has = Array.isArray(vals) && vals.includes(a);
+      return op === 'in' ? has : !has;
+    }
+    default: return true;
+  }
+}
+function classifyBoundary(layers) {
+  const out = {oblast: [], raion: []};
+  for (const l of layers || []) {
+    if (l.type !== 'line') continue;
+    if (l['source-layer'] !== 'boundary' && !/boundary/i.test(l.id || '')) continue;
+    const lv = [];
+    for (let n = 2; n <= 10; n++) if (evalFilter(l.filter, {admin_level: n})) lv.push(n);
+    if (!lv.length || lv.some(n => n <= 3)) continue;     // границы государств не трогаем
+    if (lv.includes(4)) out.oblast.push(l.id);
+    else if (lv.some(n => n >= 5)) out.raion.push(l.id);
+  }
+  return out;
 }
 // </logic>
 
@@ -193,15 +296,18 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
     themeMode = mode;
     if (mode === 'auto') document.documentElement.removeAttribute('data-theme');
     else document.documentElement.setAttribute('data-theme', mode);
-    document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.toggle('primary', b.dataset.themeBtn === mode));
+    const eff = resolveDark(mode) ? 'dark' : 'light';
+    document.querySelectorAll('[data-theme-btn]').forEach(b => b.classList.toggle('primary', b.dataset.themeBtn === eff));
   }
   applyThemeUi(themeMode);
 
   // данные
-  const loaded = await Promise.all(
-    DATA_FILES.map(f => loadJson(f).catch(err => { showError('Файл ' + f + ' не загружен: ' + err.message); return {features: []}; }))
-  );
-  const rawFeatures = loaded.flatMap(fc => fc.features || []).filter(f => f && f.geometry);
+  const loaded = await Promise.all(FILES.map(f =>
+    loadJson(f.file)
+      .then(fc => ({file: f.file, features: (fc.features || []).map(ft => Object.assign({}, ft, {properties: Object.assign({}, ft.properties, {srcFile: f.file})}))}))
+      .catch(err => { showError('Файл ' + f.file + ' не загружен: ' + err.message); return {file: f.file, features: []}; })
+  ));
+  const rawFeatures = loaded.flatMap(fc => fc.features).filter(f => f && f.geometry);
   const allFeatures = rawFeatures.map((f, i) => normalizeFeature(f, i));
 
   const frontFeatures = allFeatures.filter(f => ['Polygon', 'MultiPolygon', 'LineString', 'MultiLineString'].includes(f.geometry.type));
@@ -216,9 +322,22 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
   $('legend').innerHTML =
     Object.entries(SIDE).map(([k, v]) => `<div><span class="dot" style="background:${v.color}"></span>${esc(v.label)}</div>`).join('') +
     Object.entries(STATUS).map(([k, v]) => `<div><b>${esc(v.label)}</b>: ${esc(v.hint)}</div>`).join('') +
-    '<div class="muted">Сплошной контур: подтверждено. Пунктир: заявлено. Точки: спорно. Круги: события.</div>';
+    `<div class="muted">${esc(T.legendNote || '')}</div>`;
 
-  // выбор даты: границы календаря по реальным датам снимков
+  // переключатели слоёв по файлам данных
+  const hiddenFiles = new Set();
+  if (FILES.length > 1) {
+    $('fileToggles').innerHTML = FILES.map((f, i) =>
+      `<label class="chk"><input type="checkbox" data-file="${i}" checked> <span>${esc(f.label || f.file)}</span></label>`).join('');
+    $('fileToggles').onchange = e => {
+      const i = e.target.dataset && e.target.dataset.file;
+      if (i == null) return;
+      if (e.target.checked) hiddenFiles.delete(FILES[+i].file); else hiddenFiles.add(FILES[+i].file);
+      applyFilters();
+    };
+  }
+
+  // календарь: границы по реальным датам снимков
   const validDates = dates.filter(isValidDate);
   if (validDates.length) { $('datePick').min = validDates[0]; $('datePick').max = validDates[validDates.length - 1]; }
 
@@ -229,23 +348,39 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
 
   let cur = pickDate(location.hash, dates);
   const curDate = () => dates[cur] || DEFAULT_DATE;
+  let pinCoord = null, measuring = false, pts = [], installing = false, boundary = {oblast: [], raion: []};
 
   const isPoly = ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']];
   const dateF = () => ['any', ['==', ['get', 'date'], curDate()], ['==', ['get', 'date'], DEFAULT_DATE]];
   const stIs = (...a) => ['any', ...a.map(s => ['==', ['get', 'status'], s])];
+  const fileConds = () => [...hiddenFiles].map(f => ['!=', ['get', 'srcFile'], f]);
+  const baseConds = () => [dateF(), ...(($('chkCities').checked) ? [] : [['!=', ['get', 'kind'], 'city']]), ...fileConds()];
 
   function applyFilters() {
-    if (!map.getLayer('front-fill')) return;
-    map.setFilter('front-fill', ['all', isPoly, dateF()]);
-    map.setFilter('front-line-solid', ['all', dateF(), stIs('geolocated', 'agreed')]);
-    map.setFilter('front-line-dash', ['all', dateF(), stIs('claimed')]);
-    map.setFilter('front-line-dot', ['all', dateF(), stIs('disputed')]);
-    const days = parseInt($('evWindow').value, 10) || 100000;
+    if (!map || !map.getLayer('front-fill')) return;
+    map.setFilter('front-fill', ['all', isPoly, ...baseConds()]);
+    map.setFilter('front-line-solid', ['all', ...baseConds(), stIs('geolocated', 'agreed')]);
+    map.setFilter('front-line-dash', ['all', ...baseConds(), stIs('claimed')]);
+    map.setFilter('front-line-dot', ['all', ...baseConds(), stIs('disputed')]);
+    const days = C.strikesWindowDays || 100000;
     const d = curDate();
-    map.setFilter('events', ['all', ['<=', ['get', 'date'], d], ['>=', ['get', 'date'], windowStart(d, days)]]);
+    map.setFilter('events', ['all', ['<=', ['get', 'date'], d], ['>=', ['get', 'date'], windowStart(d, days)], ...fileConds()]);
     const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
-    ['front-fill', 'front-line-solid', 'front-line-dash', 'front-line-dot'].forEach(id => vis(id, $('chkFront').checked));
+    vis('front-fill', $('chkFill').checked);
+    ['front-line-solid', 'front-line-dash', 'front-line-dot'].forEach(id => vis(id, $('chkOutline').checked));
     vis('events', $('chkEvents').checked);
+  }
+  // границы областей и районов из подложки
+  function applyBasemapToggles() {
+    try {
+      boundary = classifyBoundary((map.getStyle() || {}).layers);
+      [['chkOblast', 'oblast'], ['chkRaion', 'raion']].forEach(([id, key]) => {
+        const has = boundary[key].length > 0;
+        $(id).disabled = !has;
+        $(id).title = has ? '' : 'Эта подложка не поддерживает переключение';
+        boundary[key].forEach(l => map.setLayoutProperty(l, 'visibility', $(id).checked ? 'visible' : 'none'));
+      });
+    } catch (e) { console.warn('basemap toggles:', e); }
   }
 
   function renderStats() {
@@ -268,27 +403,35 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
       '<div class="muted">Площади приблизительные, по нарисованным контурам.</div>';
   }
 
-  function setBarH() { document.documentElement.style.setProperty('--bar-h', ($('bar').offsetHeight || 110) + 'px'); }
+  let toastT = null;
+  function showToast(msg) {
+    $('toast').textContent = msg; $('toast').hidden = false;
+    clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 6000);
+  }
   function openSettings(open) {
     $('settings').hidden = !open;
     $('btnSettings').setAttribute('aria-expanded', String(open));
-    if (open) { $('info').hidden = true; setBarH(); }
+    if (open) { $('info').hidden = true; openSearch(false); }
+  }
+  function openSearch(open) {
+    $('searchPanel').hidden = !open;
+    $('btnSearch').setAttribute('aria-expanded', String(open));
+    if (open) { $('info').hidden = true; $('settings').hidden = true; $('btnSettings').setAttribute('aria-expanded', 'false'); }
   }
 
   function setDate(i, fromUser, requested) {
     cur = Math.max(0, Math.min(dates.length - 1, i));
-    $('slider').value = cur;
     if (isValidDate(curDate())) $('datePick').value = curDate();
-    let hint = dates.length ? `снимок ${cur + 1} из ${dates.length}` : '';
-    if (requested && requested !== curDate()) hint += `. На ${fmtDate(requested)} снимка нет, показан ближайший предыдущий`;
-    $('dateHint').textContent = hint;
-    $('prev').disabled = cur <= 0; $('next').disabled = cur >= dates.length - 1;
+    $('dateText').textContent = fmtDate(curDate());
+    if (requested && requested !== curDate()) {
+      showToast(`На ${fmtDate(requested)} данных нет. Показаны данные за ${fmtDate(curDate())} (ближайшая предыдущая дата).`);
+    }
     if (curDate() && fromUser) history.replaceState(null, '', '#' + curDate());
     applyFilters(); renderStats(); $('info').hidden = true;
   }
 
   function showInfo(html) {
-    openSettings(false);
+    openSettings(false); openSearch(false);
     const i = $('info'); i.innerHTML = html + '<div class="row"><button id="infoClose">Закрыть</button></div>'; i.hidden = false;
     $('infoClose').onclick = () => { i.hidden = true; };
   }
@@ -296,34 +439,48 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
 
   // слои добавляются при первой загрузке и после смены подложки (светлая/тёмная)
   function installLayers() {
-    if (map.getSource('front')) return;
-    const firstSymbol = (map.getStyle().layers || []).find(l => l.type === 'symbol');
-    const before = firstSymbol ? firstSymbol.id : undefined;
-    map.addSource('front', {type: 'geojson', data: {type: 'FeatureCollection', features: frontFeatures}});
-    map.addSource('events', {type: 'geojson', data: {type: 'FeatureCollection', features: eventFeatures}});
-    map.addSource('measure', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+    if (installing || map.getSource('front')) return;
+    installing = true;
+    try {
+      const firstSymbol = (map.getStyle().layers || []).find(l => l.type === 'symbol');
+      const before = firstSymbol ? firstSymbol.id : undefined;
+      map.addSource('front', {type: 'geojson', data: {type: 'FeatureCollection', features: frontFeatures}});
+      map.addSource('events', {type: 'geojson', data: {type: 'FeatureCollection', features: eventFeatures}});
+      map.addSource('measure', {type: 'geojson', data: {type: 'FeatureCollection', features: []}});
+      map.addSource('pin', {type: 'geojson', data: {type: 'FeatureCollection', features: pinCoord ? [{type: 'Feature', properties: {}, geometry: {type: 'Point', coordinates: [pinCoord.lon, pinCoord.lat]}}] : []}});
 
-    const sideMatch = ['match', ['get', 'side'], 'ru', (SIDE.ru || {}).color || '#d64541', 'ua', (SIDE.ua || {}).color || '#2f6fd6', (SIDE.none || {}).color || '#7f8c8d'];
-    const sideColor = ['coalesce', ['get', 'stroke'], ['get', 'fill'], sideMatch];
-    const fillColor = ['coalesce', ['get', 'fill'], sideMatch];
-    const op = k => (STATUS[k] || {}).op;
-    const stColor = k => (STATUS[k] || {}).color || '#7f8c8d';
+      const sideMatch = ['match', ['get', 'side'], 'ru', (SIDE.ru || {}).color || '#d64541', 'ua', (SIDE.ua || {}).color || '#2f6fd6', (SIDE.none || {}).color || '#7f8c8d'];
+      const sideColor = ['coalesce', ['get', 'stroke'], ['get', 'fill'], sideMatch];
+      const fillColor = ['coalesce', ['get', 'fill'], sideMatch];
+      const op = k => (STATUS[k] || {}).op;
+      const stColor = k => (STATUS[k] || {}).color || '#7f8c8d';
 
-    map.addLayer({id: 'front-fill', type: 'fill', source: 'front', paint: {
-      'fill-color': fillColor,
-      'fill-opacity': ['match', ['get', 'status'], 'geolocated', op('geolocated') || 0.45, 'agreed', op('agreed') || 0.45, 'claimed', op('claimed') || 0.25, 'disputed', op('disputed') || 0.3, 0.25]}}, before);
-    map.addLayer({id: 'front-line-solid', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2.2}}, before);
-    map.addLayer({id: 'front-line-dash', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [3, 2]}}, before);
-    map.addLayer({id: 'front-line-dot', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [1, 2]}}, before);
-    map.addLayer({id: 'events', type: 'circle', source: 'events', paint: {
-      'circle-radius': 6.5, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
-      'circle-color': ['coalesce', ['get', 'icon-color'], ['match', ['get', 'status'], 'geolocated', stColor('geolocated'), 'agreed', stColor('agreed'), 'claimed', stColor('claimed'), 'disputed', stColor('disputed'), '#7f8c8d']]}});
-    map.addLayer({id: 'measure-fill', type: 'fill', source: 'measure', filter: ['==', ['geometry-type'], 'Polygon'], paint: {'fill-color': '#f1c40f', 'fill-opacity': 0.25}});
-    map.addLayer({id: 'measure-line', type: 'line', source: 'measure', paint: {'line-color': '#b7950b', 'line-width': 2.5}});
-    map.addLayer({id: 'measure-pts', type: 'circle', source: 'measure', filter: ['==', ['geometry-type'], 'Point'], paint: {'circle-radius': 5, 'circle-color': '#f1c40f', 'circle-stroke-width': 2, 'circle-stroke-color': '#7d6608'}});
+      map.addLayer({id: 'front-fill', type: 'fill', source: 'front', paint: {
+        'fill-color': fillColor,
+        'fill-opacity': ['match', ['get', 'status'], 'geolocated', op('geolocated') || 0.45, 'agreed', op('agreed') || 0.45, 'claimed', op('claimed') || 0.25, 'disputed', op('disputed') || 0.3, 0.25]}}, before);
+      map.addLayer({id: 'front-line-solid', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2.2}}, before);
+      map.addLayer({id: 'front-line-dash', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [3, 2]}}, before);
+      map.addLayer({id: 'front-line-dot', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [1, 2]}}, before);
+      map.addLayer({id: 'events', type: 'circle', source: 'events', paint: {
+        'circle-radius': 6.5, 'circle-stroke-width': 2, 'circle-stroke-color': '#ffffff',
+        'circle-color': ['coalesce', ['get', 'icon-color'], ['match', ['get', 'status'], 'geolocated', stColor('geolocated'), 'agreed', stColor('agreed'), 'claimed', stColor('claimed'), 'disputed', stColor('disputed'), '#7f8c8d']]}});
+      map.addLayer({id: 'pin', type: 'circle', source: 'pin', paint: {'circle-radius': 9, 'circle-color': '#ff2d55', 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff'}});
+      map.addLayer({id: 'measure-fill', type: 'fill', source: 'measure', filter: ['==', ['geometry-type'], 'Polygon'], paint: {'fill-color': '#f1c40f', 'fill-opacity': 0.25}});
+      map.addLayer({id: 'measure-line', type: 'line', source: 'measure', paint: {'line-color': '#b7950b', 'line-width': 2.5}});
+      map.addLayer({id: 'measure-pts', type: 'circle', source: 'measure', filter: ['==', ['geometry-type'], 'Point'], paint: {'circle-radius': 5, 'circle-color': '#f1c40f', 'circle-stroke-width': 2, 'circle-stroke-color': '#7d6608'}});
+    } finally { installing = false; }
     applyFilters();
+    applyBasemapToggles();
     if (measuring) drawMeasure();
   }
+  // после любой смены стиля слои возвращаются сами
+  function ensureLayers() {
+    if (!map || installing || map.getSource('front')) return;
+    if (!map.isStyleLoaded()) return;
+    installLayers();
+  }
+  map.on('styledata', ensureLayers);
+  map.on('style.load', ensureLayers);
 
   // смена подложки при смене темы
   async function setBasemap(dark) {
@@ -331,8 +488,8 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
     const url = dark ? C.styleDark : C.styleLight;
     if (!(await styleOk(url))) { showError('Не удалось загрузить ' + (dark ? 'тёмную' : 'светлую') + ' подложку, оставляю прежнюю.'); return; }
     basemapDark = dark;
-    map.setStyle(url);
-    map.once('style.load', installLayers);
+    // diff:false = полная перезагрузка стиля; иначе MapLibre молча удаляет наши слои и не сообщает об этом
+    map.setStyle(url, {diff: false});
   }
   function applyTheme(mode, persist) {
     applyThemeUi(mode);
@@ -349,18 +506,14 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
   map.on('load', () => {
     installLayers();
     const bb = bboxOf([...frontFeatures, ...eventFeatures]);
-    if (bb) map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: {top: 80, bottom: 150, left: 40, right: 40}, maxZoom: 7, duration: 0});
-    $('slider').max = Math.max(0, dates.length - 1);
-    $('slider').disabled = dates.length < 2;
-    setBarH();
+    if (bb) map.fitBounds([[bb[0], bb[1]], [bb[2], bb[3]]], {padding: {top: 80, bottom: 60, left: 40, right: 40}, maxZoom: 7, duration: 0});
     setDate(cur, false);
   });
 
   // ---- клики по карте
-  let measuring = false, pts = [];
   map.on('click', e => {
     if (measuring) { pts.push([e.lngLat.lng, e.lngLat.lat]); drawMeasure(); return; }
-    openSettings(false);
+    openSettings(false); openSearch(false);
     const queryLayers = ['events', 'front-fill', 'front-line-solid', 'front-line-dash', 'front-line-dot']
       .filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
     const hits = map.queryRenderedFeatures(e.point, {layers: queryLayers});
@@ -369,7 +522,7 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
     if (h.layer.id === 'events') {
       const ev = eventById[p.eid] || {properties: p}, q = ev.properties;
       const st = STATUS[q.status] || STATUS.claimed || {label: ''};
-      showInfo(`<h3>${esc(q.title || 'Событие')}</h3><div><span class="badge">${esc(st.label)}</span><span class="badge">${esc(fmtDate(q.date))}</span></div>` +
+      showInfo(`<h3>${esc(q.title || 'Удар')}</h3><div><span class="badge">${esc(st.label)}</span><span class="badge">${esc(fmtDate(q.date))}</span></div>` +
         `<p style="white-space:pre-line">${esc(q.text || '')}</p>${srcList(q.sources || q.text)}`);
     } else {
       const fr = frontById[p.fid] || {properties: p}, q = fr.properties;
@@ -397,7 +550,7 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
   }
   function startMeasure() {
     measuring = true; pts = [];
-    $('measureChip').hidden = false; $('info').hidden = true; openSettings(false);
+    $('measureChip').hidden = false; $('info').hidden = true; openSettings(false); openSearch(false);
     map.getCanvas().style.cursor = 'crosshair';
     drawMeasure();
   }
@@ -412,19 +565,35 @@ const resolveDark = mode => mode === 'dark' || (mode === 'auto' && prefersDark()
   $('btnMeasureDone').onclick = () => { pts = []; drawMeasure(); };
   $('btnMeasureStop').onclick = stopMeasure;
 
+  // ---- поиск по координатам
+  function setPin(c) {
+    pinCoord = c;
+    if (map.getSource('pin')) map.getSource('pin').setData({type: 'FeatureCollection', features: c ? [{type: 'Feature', properties: {}, geometry: {type: 'Point', coordinates: [c.lon, c.lat]}}] : []});
+  }
+  function goCoords() {
+    const c = parseCoordinates($('coordInput').value);
+    if (!c) { $('coordOut').textContent = 'Не получилось понять координаты. Пример: 46.65939, 32.72533'; return; }
+    setPin(c);
+    map.flyTo({center: [c.lon, c.lat], zoom: Math.max(map.getZoom ? map.getZoom() : 0, 11), duration: 800});
+    const link = `https://www.google.com/maps?q=${c.lat},${c.lon}`;
+    $('coordOut').innerHTML = `Широта ${c.lat}, долгота ${c.lon}. <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">Открыть в Google Maps</a><br><span class="muted">Если метка не там, поменяй числа местами.</span>`;
+  }
+  $('btnCoordGo').onclick = goCoords;
+  $('coordInput').onkeydown = e => { if (e.key === 'Enter') goCoords(); };
+  $('btnCoordClear').onclick = () => { setPin(null); $('coordOut').textContent = ''; $('coordInput').value = ''; };
+  $('btnSearch').onclick = () => openSearch($('searchPanel').hidden);
+  $('btnSearchClose').onclick = () => openSearch(false);
+
   // ---- управление
-  $('slider').oninput = e => setDate(parseInt(e.target.value, 10), true);
-  $('prev').onclick = () => setDate(cur - 1, true);
-  $('next').onclick = () => setDate(cur + 1, true);
   $('datePick').onchange = e => {
     const v = e.target.value;
     if (!isValidDate(v)) return;
     setDate(indexForDate(dates, v), true, v);
   };
-  $('chkFront').onchange = $('chkEvents').onchange = $('evWindow').onchange = applyFilters;
+  $('chkFill').onchange = $('chkOutline').onchange = $('chkEvents').onchange = $('chkCities').onchange = applyFilters;
+  $('chkOblast').onchange = $('chkRaion').onchange = applyBasemapToggles;
   $('btnSettings').onclick = () => openSettings($('settings').hidden);
   $('btnSettingsClose').onclick = () => openSettings(false);
   $('btnMethod').onclick = () => $('method').showModal();
-  window.addEventListener('resize', setBarH);
   window.addEventListener('hashchange', () => { if (map.loaded()) setDate(pickDate(location.hash, dates), false); });
 })();
