@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Карта</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <div id="map"></div>
@@ -19,7 +19,7 @@
     <span id="dateText">—</span>
     <input id="datePick" type="date" aria-label="Выбрать дату">
   </div>
-  <button id="btnSearch" class="icon" aria-label="Поиск по координатам" aria-expanded="false">
+  <button id="btnSearch" class="icon" aria-label="Поиск" aria-expanded="false">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
   </button>
   <div id="titlePill" hidden></div>
@@ -32,19 +32,22 @@
 </div>
 
 <section id="searchPanel" hidden>
-  <div class="row between"><b>Поиск по координатам</b><button id="btnSearchClose" aria-label="Закрыть">✕</button></div>
+  <div class="row between"><b>Поиск: город или координаты</b><button id="btnSearchClose" aria-label="Закрыть">✕</button></div>
   <div class="row">
-    <input id="coordInput" type="text" inputmode="text" autocomplete="off" placeholder="46.65939, 32.72533" aria-label="Координаты">
+    <input id="coordInput" type="text" autocomplete="off" placeholder="Херсон или 46.65939, 32.72533" aria-label="Город или координаты">
     <button id="btnCoordGo" class="primary">Найти</button>
   </div>
-  <div class="muted">Широта, долгота. Подойдут градусы с точкой, градусы-минуты-секунды или ссылка Google Maps.</div>
+  <div class="muted">Название города или места. Координаты: широта, долгота (градусы с точкой, градусы-минуты-секунды или ссылка Google Maps).</div>
   <div id="coordOut"></div>
+  <div id="searchResults" class="results"></div>
   <div class="row"><button id="btnCoordClear">Убрать метку</button></div>
+  <div class="muted">Поиск по названию: OpenStreetMap Nominatim.</div>
 </section>
 
 <div id="measureChip" hidden>
   <span id="measureOut"></span>
   <div class="row">
+    <button id="btnMeasureUndo">Назад</button>
     <button id="btnMeasureDone">Сбросить</button>
     <button id="btnMeasureStop" class="primary">Готово</button>
   </div>
@@ -60,43 +63,31 @@
   <label class="chk"><input type="checkbox" id="chkOutline" checked> <span data-t="layersOutline">Обводка зон</span></label>
   <label class="chk"><input type="checkbox" id="chkEvents" checked> <span data-t="layersEvents">Удары</span></label>
   <label class="chk"><input type="checkbox" id="chkCities" checked> <span data-t="layersCities">Контуры городов</span></label>
-  <div id="fileToggles"></div>
 
   <div class="grp" data-t="groupBase">Подложка</div>
   <label class="chk"><input type="checkbox" id="chkOblast" checked> <span data-t="layersOblast">Границы областей</span></label>
   <label class="chk"><input type="checkbox" id="chkRaion" checked> <span data-t="layersRaion">Границы районов</span></label>
 
   <div id="stats"></div>
-  <div class="row"><button id="btnMeasure" data-t="measure">Измерить площадь</button></div>
+  <div class="row">
+    <button id="btnMeasure" data-t="measure">Измерить площадь</button>
+    <button id="btnMeasureDist" data-t="measureDist">Измерить расстояние</button>
+  </div>
   <details class="legend">
     <summary data-t="legend">Условные обозначения</summary>
     <div id="legend"></div>
   </details>
   <div class="row">
-    <span class="muted" data-t="theme">Тема</span>
+    <span class="muted" data-t="theme">Карта</span>
     <button data-theme-btn="light" data-t="themeLight">Светлая</button>
     <button data-theme-btn="dark" data-t="themeDark">Тёмная</button>
+    <button data-theme-btn="sat" data-t="themeSat">Спутник</button>
   </div>
-  <div class="row"><button id="btnMethod" data-t="method" hidden>Методика</button></div>
 </section>
 
-<dialog id="method">
-  <h2>Как мы определяем статус</h2>
-  <p>Каждая зона и событие на карте имеют статус. Статус растёт только при подтверждении, а не при количестве повторов одного заявления.</p>
-  <ul>
-    <li><b>Геолокация</b>: место привязано к видео или снимкам, дата известна.</li>
-    <li><b>Согласовано</b>: событие подтверждают источники обеих сторон.</li>
-    <li><b>Заявлено</b>: заявление одной стороны или одного источника без подтверждения.</li>
-    <li><b>Спорно</b>: заявления противоречат друг другу.</li>
-  </ul>
-  <p>Геолокация показывает, где снято, а не кто контролирует всю территорию вокруг. Поэтому контуры зон нарисованы по подтверждённым точкам и источникам, указанным в карточке.</p>
-  <p>Площади считаются по нарисованным контурам и приблизительны. Все данные лежат в открытом репозитории, история правок видна.</p>
-  <form method="dialog"><button class="primary">Закрыть</button></form>
-</dialog>
-
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="config.js?v=3"></script>
-<script src="app.js?v=3"></script>
+<script src="config.js?v=4"></script>
+<script src="app.js?v=4"></script>
 <noscript>Для карты нужен JavaScript.</noscript>
 </body>
 </html>
