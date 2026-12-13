@@ -1,4 +1,4 @@
-// Настройки сайта. Меняй только то, что стоит справа от двоеточия, в кавычках или true/false.
+// Настройки сайта. Меняй только то, что стоит справа от двоеточия: текст в кавычках, число или true/false.
 // Этот файл можно править отдельно, остальные файлы трогать не нужно.
 window.CONFIG = {
   siteTitle: 'Карта',      // название вкладки в браузере
@@ -6,13 +6,18 @@ window.CONFIG = {
   showMethod: false,       // кнопка «Методика» в настройках: true = показать, false = скрыть
   theme: 'auto',           // 'auto' (как в телефоне), 'light' (светлая) или 'dark' (тёмная)
 
-  // Данные карты (файлы лежат в этой же папке репозитория)
-  dataFiles: [
-    'Based War Map1.json',
-    'Based War Map2.json',
-    'Based War Map3.json'
+  // Файлы с данными (лежат в этой же папке репозитория).
+  // label = как слой называется в настройках. Переименуй под содержимое файла.
+  files: [
+    {file: 'Based War Map1.json', label: 'Слой 1'},
+    {file: 'Based War Map2.json', label: 'Слой 2'},
+    {file: 'Based War Map3.json', label: 'Слой 3'}
   ],
   defaultDate: '2026-12-09',   // дата для объектов, у которых дата не найдена
+  strikesWindowDays: 100000,   // сколько дней назад до выбранной даты показывать удары (100000 = все)
+
+  // Какие жёлтые контуры считать городами (оттенок 0-360, насыщенность 0-1)
+  cities: {hueMin: 40, hueMax: 70, minSat: 0.5},
 
   // Подложка карты (OpenFreeMap)
   styleLight: 'https://tiles.openfreemap.org/styles/positron',
@@ -36,12 +41,18 @@ window.CONFIG = {
   // Надписи интерфейса
   text: {
     settings: 'Настройки',
-    layersFront: 'Зоны и линии',
-    layersEvents: 'События за',
+    groupData: 'Данные',
+    groupBase: 'Подложка',
+    layersFill: 'Заливка зон',
+    layersOutline: 'Обводка зон',
+    layersEvents: 'Удары',
+    layersCities: 'Контуры городов',
+    layersOblast: 'Границы областей',
+    layersRaion: 'Границы районов',
     measure: 'Измерить площадь',
     legend: 'Условные обозначения',
+    legendNote: 'Сплошной контур: подтверждено. Пунктир: заявлено. Точки: спорно. Круги: удары.',
     theme: 'Тема',
-    themeAuto: 'Авто',
     themeLight: 'Светлая',
     themeDark: 'Тёмная',
     method: 'Методика'
