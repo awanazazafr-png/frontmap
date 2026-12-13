@@ -5,20 +5,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Карта</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=1">
+<link rel="stylesheet" href="style.css?v=3">
 </head>
 <body>
 <div id="map"></div>
 
-<button id="btnSettings" class="fab" aria-label="Настройки" aria-expanded="false">
-  <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
-</button>
-<div id="titlePill" hidden></div>
+<div id="tools">
+  <button id="btnSettings" class="icon" aria-label="Настройки" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
+  </button>
+  <div id="btnDate" class="icon pill" aria-label="Выбрать дату">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    <span id="dateText">—</span>
+    <input id="datePick" type="date" aria-label="Выбрать дату">
+  </div>
+  <button id="btnSearch" class="icon" aria-label="Поиск по координатам" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+  </button>
+  <div id="titlePill" hidden></div>
+</div>
 
 <div id="notices">
   <div id="banner" hidden>ДЕМО-ДАННЫЕ: фигуры нарисованы для проверки сайта и не отражают реальную обстановку.</div>
+  <div id="toast" hidden></div>
   <div id="err" hidden></div>
 </div>
+
+<section id="searchPanel" hidden>
+  <div class="row between"><b>Поиск по координатам</b><button id="btnSearchClose" aria-label="Закрыть">✕</button></div>
+  <div class="row">
+    <input id="coordInput" type="text" inputmode="text" autocomplete="off" placeholder="46.65939, 32.72533" aria-label="Координаты">
+    <button id="btnCoordGo" class="primary">Найти</button>
+  </div>
+  <div class="muted">Широта, долгота. Подойдут градусы с точкой, градусы-минуты-секунды или ссылка Google Maps.</div>
+  <div id="coordOut"></div>
+  <div class="row"><button id="btnCoordClear">Убрать метку</button></div>
+</section>
 
 <div id="measureChip" hidden>
   <span id="measureOut"></span>
@@ -32,16 +54,18 @@
 
 <section id="settings" hidden>
   <div class="row between"><b data-t="settings">Настройки</b><button id="btnSettingsClose" aria-label="Закрыть">✕</button></div>
-  <div class="row">
-    <label class="chk"><input type="checkbox" id="chkFront" checked> <span data-t="layersFront">Зоны и линии</span></label>
-    <label class="chk"><input type="checkbox" id="chkEvents" checked> <span data-t="layersEvents">События за</span></label>
-    <select id="evWindow" aria-label="Окно событий">
-      <option value="7">7 дней</option>
-      <option value="30">30 дней</option>
-      <option value="90">90 дней</option>
-      <option value="100000" selected>всё до даты</option>
-    </select>
-  </div>
+
+  <div class="grp" data-t="groupData">Данные</div>
+  <label class="chk"><input type="checkbox" id="chkFill" checked> <span data-t="layersFill">Заливка зон</span></label>
+  <label class="chk"><input type="checkbox" id="chkOutline" checked> <span data-t="layersOutline">Обводка зон</span></label>
+  <label class="chk"><input type="checkbox" id="chkEvents" checked> <span data-t="layersEvents">Удары</span></label>
+  <label class="chk"><input type="checkbox" id="chkCities" checked> <span data-t="layersCities">Контуры городов</span></label>
+  <div id="fileToggles"></div>
+
+  <div class="grp" data-t="groupBase">Подложка</div>
+  <label class="chk"><input type="checkbox" id="chkOblast" checked> <span data-t="layersOblast">Границы областей</span></label>
+  <label class="chk"><input type="checkbox" id="chkRaion" checked> <span data-t="layersRaion">Границы районов</span></label>
+
   <div id="stats"></div>
   <div class="row"><button id="btnMeasure" data-t="measure">Измерить площадь</button></div>
   <details class="legend">
@@ -50,23 +74,10 @@
   </details>
   <div class="row">
     <span class="muted" data-t="theme">Тема</span>
-    <button data-theme-btn="auto" data-t="themeAuto">Авто</button>
     <button data-theme-btn="light" data-t="themeLight">Светлая</button>
     <button data-theme-btn="dark" data-t="themeDark">Тёмная</button>
   </div>
   <div class="row"><button id="btnMethod" data-t="method" hidden>Методика</button></div>
-</section>
-
-<section id="bar">
-  <div class="row grow">
-    <button id="prev" aria-label="Предыдущая дата">◀</button>
-    <input id="slider" type="range" min="0" max="0" value="0" step="1" aria-label="Дата">
-    <button id="next" aria-label="Следующая дата">▶</button>
-  </div>
-  <div class="row">
-    <input id="datePick" type="date" aria-label="Выбрать дату">
-    <span class="muted" id="dateHint"></span>
-  </div>
 </section>
 
 <dialog id="method">
@@ -84,8 +95,8 @@
 </dialog>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="config.js?v=1"></script>
-<script src="app.js?v=1"></script>
+<script src="config.js?v=3"></script>
+<script src="app.js?v=3"></script>
 <noscript>Для карты нужен JavaScript.</noscript>
 </body>
 </html>
