@@ -2,10 +2,10 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Карта</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <div id="map"></div>
@@ -22,6 +22,14 @@
   <button id="btnSearch" class="icon" aria-label="Поиск" aria-expanded="false">
     <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
   </button>
+  <button id="btnTools" class="icon" aria-label="Инструменты" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="9.2" width="11.5" height="4.6" rx="1.2"/><path d="M4.6 13.8v-1.8M7 13.8v-2.4M9.4 13.8v-1.8M11.8 13.8v-2.4"/>
+      <circle cx="9.5" cy="4.6" r="1.5"/><circle cx="18" cy="3.8" r="1.5"/><path d="M11 4.4l5.5-.5M18.2 5.3l-.8 5"/>
+      <circle cx="4.8" cy="19" r="1.5"/><circle cx="12.5" cy="20.6" r="1.5"/><circle cx="20" cy="17.6" r="1.5"/><path d="M6.2 19l4.8 1.2M14 20l4.6-2M5.6 17.6l1.6-4"/>
+      <path d="M14.6 16.4l4.8-4.8 2 2-4.8 4.8-2.9.9z"/>
+    </svg>
+  </button>
   <div id="titlePill" hidden></div>
 </div>
 
@@ -31,10 +39,25 @@
   <div id="err" hidden></div>
 </div>
 
+<section id="toolsPanel" hidden>
+  <div class="row between"><b data-t="tools">Инструменты</b><button id="btnToolsClose" aria-label="Закрыть">✕</button></div>
+  <div class="row">
+    <button id="btnMeasure" data-t="measure">Измерить площадь</button>
+    <button id="btnMeasureDist" data-t="measureDist">Измерить расстояние</button>
+  </div>
+  <div class="grp" data-t="compare">Сравнение дат</div>
+  <div class="row">
+    <span class="muted">Сравнить текущую дату с</span>
+    <input id="cmpPick" type="date" aria-label="Дата для сравнения">
+    <button id="btnCmpOff">Выключить</button>
+  </div>
+  <div id="cmpOut"></div>
+</section>
+
 <section id="searchPanel" hidden>
   <div class="row between"><b>Поиск: город или координаты</b><button id="btnSearchClose" aria-label="Закрыть">✕</button></div>
   <div class="row">
-    <input id="coordInput" type="text" autocomplete="off" placeholder="Херсон или 46.65939, 32.72533" aria-label="Город или координаты">
+    <input id="coordInput" type="text" autocomplete="off" placeholder="Например, Херсон…" data-ph="searchPlaceholder" aria-label="Город или координаты">
     <button id="btnCoordGo" class="primary">Найти</button>
   </div>
   <div class="muted">Название города или места. Координаты: широта, долгота (градусы с точкой, градусы-минуты-секунды или ссылка Google Maps).</div>
@@ -69,10 +92,6 @@
   <label class="chk"><input type="checkbox" id="chkRaion" checked> <span data-t="layersRaion">Границы районов</span></label>
 
   <div id="stats"></div>
-  <div class="row">
-    <button id="btnMeasure" data-t="measure">Измерить площадь</button>
-    <button id="btnMeasureDist" data-t="measureDist">Измерить расстояние</button>
-  </div>
   <details class="legend">
     <summary data-t="legend">Условные обозначения</summary>
     <div id="legend"></div>
@@ -83,11 +102,12 @@
     <button data-theme-btn="dark" data-t="themeDark">Тёмная</button>
     <button data-theme-btn="sat" data-t="themeSat">Спутник</button>
   </div>
+  <div id="attrib" class="muted"></div>
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="config.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="config.js?v=5"></script>
+<script src="app.js?v=5"></script>
 <noscript>Для карты нужен JavaScript.</noscript>
 </body>
 </html>
