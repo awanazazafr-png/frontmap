@@ -371,6 +371,7 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
   // тексты из config.js
   const T = C.text || {};
   document.querySelectorAll('[data-t]').forEach(el => { if (T[el.dataset.t] != null) el.textContent = T[el.dataset.t]; });
+  document.querySelectorAll('[data-ph]').forEach(el => { if (T[el.dataset.ph] != null) el.placeholder = T[el.dataset.ph]; });
   document.title = C.siteTitle || 'Карта';
   if (C.title) { $('titlePill').textContent = C.title; $('titlePill').hidden = false; }
 
@@ -411,16 +412,23 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
 
   // календарь: границы по реальным датам снимков
   const validDates = dates.filter(isValidDate);
-  if (validDates.length) { $('datePick').min = validDates[0]; $('datePick').max = validDates[validDates.length - 1]; }
+  if (validDates.length) {
+    [$('datePick'), $('cmpPick')].forEach(el => { el.min = validDates[0]; el.max = validDates[validDates.length - 1]; });
+  }
 
   const picked = await pickStyle(kindOf(themeMode));
   basemapKind = picked.kind;
-  map = new maplibregl.Map({container: 'map', style: picked.style, center: [32, 48.5], zoom: 5, attributionControl: {compact: true}});
+  function setAttrib() {
+    const A = C.attribution || {};
+    $('attrib').textContent = [basemapKind === 'sat' ? A.satellite : A.vector, A.search].filter(Boolean).join(' · ');
+  }
+  setAttrib();
+  map = new maplibregl.Map({container: 'map', style: picked.style, center: [32, 48.5], zoom: 5, attributionControl: false});
   map.addControl(new maplibregl.NavigationControl({showCompass: false}), 'top-right');
 
   let cur = pickDate(location.hash, dates);
   const curDate = () => dates[cur] || DEFAULT_DATE;
-  let pinCoord = null, measuring = false, measureMode = 'area', pts = [], boundary = {oblast: [], raion: []};
+  let pinCoord = null, measuring = false, measureMode = 'area', pts = [], boundary = {oblast: [], raion: []}, compareDate = null;
 
   const isPoly = ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']];
   const dateF = () => ['any', ['==', ['get', 'date'], curDate()], ['==', ['get', 'date'], DEFAULT_DATE]];
@@ -440,6 +448,39 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     vis('front-fill', $('chkFill').checked);
     ['front-line-solid', 'front-line-dash', 'front-line-dot'].forEach(id => vis(id, $('chkOutline').checked));
     vis('events', $('chkEvents').checked);
+    applyCompare();
+  }
+  // сравнение двух дат: контуры другой даты жёлтым пунктиром + разница площадей
+  const polyOnly = () => frontFeatures.filter(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon');
+  function applyCompare() {
+    if (!map.getLayer('cmp-line')) return;
+    map.setFilter('cmp-line', ['all', ['==', ['get', 'date'], compareDate || '__none__'], ...(($('chkCities').checked) ? [] : [['!=', ['get', 'kind'], 'city']])]);
+    map.setLayoutProperty('cmp-line', 'visibility', compareDate ? 'visible' : 'none');
+  }
+  function renderCompare() {
+    if (!compareDate) { $('cmpOut').textContent = ''; return; }
+    const A = aggregate(polyOnly(), compareDate), B = aggregate(polyOnly(), curDate());
+    const sum = o => Object.values(o || {}).reduce((s, v) => s + v, 0);
+    const rows = Object.keys(SIDE).filter(k => A[k] || B[k]).map(k => {
+      const d = sum(B[k]) - sum(A[k]);
+      const sign = Math.round(d) > 0 ? '+' : Math.round(d) < 0 ? '−' : '';
+      return `<div class="s"><span class="dot" style="background:${SIDE[k].color}"></span><b>${esc(SIDE[k].label)}</b>: ${sign}${fmtKm2(Math.abs(d))}</div>`;
+    });
+    $('cmpOut').innerHTML = `<div class="muted">Изменение с ${fmtDate(compareDate)} по ${fmtDate(curDate())}. Жёлтый пунктир на карте: контуры на ${fmtDate(compareDate)}.</div>` +
+      (rows.join('') || '<div class="muted">На этих датах нет полигонов для сравнения.</div>');
+  }
+  // дороги в тёмной теме: нейтральный серый вместо «болотного» оттенка
+  function applyDarkRoads() {
+    try {
+      if (basemapKind !== 'dark') return;
+      const R = C.darkRoads || {};
+      (map.getStyle().layers || []).forEach(l => {
+        if (l.type !== 'line' || l['source-layer'] !== 'transportation') return;
+        const casing = /casing/i.test(l.id);
+        map.setPaintProperty(l.id, 'line-color', casing ? (R.casing || '#15181c') : (R.color || '#555a62'));
+        if (R.opacity != null && !casing) map.setPaintProperty(l.id, 'line-opacity', R.opacity);
+      });
+    } catch (e) { console.warn('dark roads:', e); }
   }
   // границы областей и районов из подложки
   function applyBasemapToggles() {
@@ -479,16 +520,17 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     $('toast').textContent = msg; $('toast').hidden = false;
     clearTimeout(toastT); toastT = setTimeout(() => { $('toast').hidden = true; }, 6000);
   }
-  function openSettings(open) {
-    $('settings').hidden = !open;
-    $('btnSettings').setAttribute('aria-expanded', String(open));
-    if (open) { $('info').hidden = true; openSearch(false); }
+  // одновременно открыта только одна панель: settings, search или tools (null = все закрыты)
+  function openPanel(name) {
+    [['settings', 'settings', 'btnSettings'], ['search', 'searchPanel', 'btnSearch'], ['tools', 'toolsPanel', 'btnTools']].forEach(([k, panel, btn]) => {
+      $(panel).hidden = k !== name;
+      $(btn).setAttribute('aria-expanded', String(k === name));
+    });
+    if (name) $('info').hidden = true;
   }
-  function openSearch(open) {
-    $('searchPanel').hidden = !open;
-    $('btnSearch').setAttribute('aria-expanded', String(open));
-    if (open) { $('info').hidden = true; $('settings').hidden = true; $('btnSettings').setAttribute('aria-expanded', 'false'); }
-  }
+  const openSettings = open => openPanel(open ? 'settings' : null);
+  const openSearch = open => openPanel(open ? 'search' : null);
+  const openTools = open => openPanel(open ? 'tools' : null);
 
   function setDate(i, fromUser, requested) {
     cur = Math.max(0, Math.min(dates.length - 1, i));
@@ -498,7 +540,7 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
       showToast(`На ${fmtDate(requested)} данных нет. Показаны данные за ${fmtDate(curDate())} (ближайшая предыдущая дата).`);
     }
     if (curDate() && fromUser) history.replaceState(null, '', '#' + curDate());
-    applyFilters(); renderStats(); $('info').hidden = true;
+    applyFilters(); renderStats(); renderCompare(); $('info').hidden = true;
   }
 
   function showInfo(html) {
@@ -541,6 +583,8 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     addLyr({id: 'front-line-solid', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2.2}}, before);
     addLyr({id: 'front-line-dash', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [3, 2]}}, before);
     addLyr({id: 'front-line-dot', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [1, 2]}}, before);
+    addLyr({id: 'cmp-line', type: 'line', source: 'front', layout: {visibility: 'none'}, filter: ['==', ['get', 'date'], '__none__'],
+      paint: {'line-color': '#ffcc00', 'line-width': 2.5, 'line-dasharray': [2, 2]}}, before);
     addLyr({id: 'events', type: 'symbol', source: 'events', layout: {
       'icon-image': ['get', 'iconId'], 'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true}});
     addLyr({id: 'pin', type: 'circle', source: 'pin', paint: {'circle-radius': 9, 'circle-color': '#ff2d55', 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff'}});
@@ -549,6 +593,7 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     addLyr({id: 'measure-pts', type: 'circle', source: 'measure', filter: ['==', ['geometry-type'], 'Point'], paint: {'circle-radius': 5, 'circle-color': '#f1c40f', 'circle-stroke-width': 2, 'circle-stroke-color': '#7d6608'}});
     applyFilters();
     applyBasemapToggles();
+    applyDarkRoads();
     if (measuring) drawMeasure();
   }
 
@@ -584,6 +629,7 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
       if (!(await styleOk(url))) { showError('Не удалось загрузить ' + (kind === 'dark' ? 'тёмную' : 'светлую') + ' подложку, оставляю прежнюю.'); return; }
     }
     basemapKind = kind;
+    setAttrib();
     await swapStyle(kind === 'sat' ? satStyle() : (kind === 'dark' ? C.styleDark : C.styleLight));
   }
   function applyTheme(mode, persist) {
@@ -738,5 +784,16 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
   $('chkOblast').onchange = $('chkRaion').onchange = applyBasemapToggles;
   $('btnSettings').onclick = () => openSettings($('settings').hidden);
   $('btnSettingsClose').onclick = () => openSettings(false);
+  $('btnTools').onclick = () => openTools($('toolsPanel').hidden);
+  $('btnToolsClose').onclick = () => openTools(false);
+  $('cmpPick').onchange = e => {
+    const v = e.target.value;
+    if (!isValidDate(v)) return;
+    compareDate = dates[indexForDate(dates, v)];
+    if (isValidDate(compareDate)) $('cmpPick').value = compareDate;
+    if (v !== compareDate) showToast(`На ${fmtDate(v)} данных нет. Для сравнения взята ближайшая предыдущая дата: ${fmtDate(compareDate)}.`);
+    applyCompare(); renderCompare();
+  };
+  $('btnCmpOff').onclick = () => { compareDate = null; $('cmpPick').value = ''; applyCompare(); renderCompare(); };
   window.addEventListener('hashchange', () => { if (map.loaded()) setDate(pickDate(location.hash, dates), false); });
 })();
