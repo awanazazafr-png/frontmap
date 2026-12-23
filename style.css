@@ -20,7 +20,7 @@
 html,body{height:100%;margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--fg);background:var(--bg)}
 #map{position:absolute;inset:0}
 
-button,select,input[type=text]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
+button,select,input[type=text],input[type=date]{font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-height:40px}
 button{cursor:pointer}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
 button:disabled{opacity:.45}
@@ -47,9 +47,11 @@ input[type=text]{flex:1;min-width:140px}
 .grp{margin:10px 0 2px;font-size:12px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 
 /* панели */
-#settings,#searchPanel{position:absolute;z-index:10;left:8px;right:8px;background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px 12px;overflow:auto}
-#settings{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);max-height:calc(100% - 80px)}
-#searchPanel{top:calc(env(safe-area-inset-top,0px) + 62px)}
+#settings,#searchPanel,#toolsPanel{position:absolute;z-index:10;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);background:var(--bg);border:1px solid var(--line);border-radius:14px;box-shadow:var(--shadow);padding:10px 12px;overflow:auto}
+#settings,#toolsPanel{max-height:calc(100% - 80px)}
+#searchPanel{max-height:62%}
+#cmpOut{font-size:13px;line-height:1.45;margin-top:6px}
+#attrib{margin-top:10px;font-size:11px}
 label.chk{display:flex;align-items:center;gap:8px;font-size:15px;min-height:34px}
 label.chk input{width:20px;height:20px}
 #stats{font-size:13px;line-height:1.45;margin-top:8px}
