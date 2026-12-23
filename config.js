@@ -36,11 +36,20 @@ window.CONFIG = {
   // Подложка карты
   styleLight: 'https://tiles.openfreemap.org/styles/positron',
   styleDark: 'https://tiles.openfreemap.org/styles/dark',
+  // Дороги в тёмной теме: цвет линии, цвет обводки и прозрачность (если выглядят «болотно», меняй здесь)
+  darkRoads: {color: '#555a62', casing: '#15181c', opacity: 0.85},
   satellite: {
     tiles: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
     labels: 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',   // подписи поверх снимков, '' = без подписей
     maxzoom: 18,
     attribution: 'Esri, Maxar, Earthstar Geographics, and the GIS User Community'
+  },
+
+  // Подписи об источниках карты (показываются в настройках)
+  attribution: {
+    vector: '© OpenFreeMap, © OpenMapTiles, данные © OpenStreetMap contributors',
+    satellite: 'Снимки: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+    search: 'Поиск по названию: OpenStreetMap Nominatim'
   },
 
   // Поиск городов по названию (OpenStreetMap Nominatim)
@@ -64,6 +73,9 @@ window.CONFIG = {
   // Надписи интерфейса
   text: {
     settings: 'Настройки',
+    tools: 'Инструменты',
+    compare: 'Сравнение дат',
+    searchPlaceholder: 'Например, Херсон…',   // можно заменить на 'Координати или Город'
     groupData: 'Данные',
     groupBase: 'Подложка',
     layersFill: 'Заливка зон',
