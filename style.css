@@ -71,7 +71,7 @@ details summary{cursor:pointer;font-size:14px;margin:6px 0}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;margin-right:4px}
 
 /* измерение площади */
-#measureChip{position:absolute;z-index:9;top:calc(env(safe-area-inset-top,0px) + 62px);left:8px;right:8px;background:var(--bg);
+#measureChip{position:absolute;z-index:9;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);left:8px;right:8px;background:var(--bg);
   border:1px solid var(--line);border-radius:12px;padding:6px 10px;box-shadow:var(--shadow);font-size:13px}
 #measureChip .row{margin:4px 0 0}
 
