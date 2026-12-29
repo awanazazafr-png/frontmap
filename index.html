@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>Карта</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
-<link rel="stylesheet" href="style.css?v=5">
+<link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
 <div id="map"></div>
@@ -84,7 +84,7 @@
   <div class="grp" data-t="groupData">Данные</div>
   <label class="chk"><input type="checkbox" id="chkFill" checked> <span data-t="layersFill">Заливка зон</span></label>
   <label class="chk"><input type="checkbox" id="chkOutline" checked> <span data-t="layersOutline">Обводка зон</span></label>
-  <label class="chk"><input type="checkbox" id="chkEvents" checked> <span data-t="layersEvents">Удары</span></label>
+  <label class="chk" id="rowEvents"><input type="checkbox" id="chkEvents" checked> <span data-t="layersEvents">Удары</span></label>
   <label class="chk"><input type="checkbox" id="chkCities" checked> <span data-t="layersCities">Контуры городов</span></label>
 
   <div class="grp" data-t="groupBase">Подложка</div>
@@ -106,8 +106,8 @@
 </section>
 
 <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
-<script src="config.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="config.js?v=6"></script>
+<script src="app.js?v=6"></script>
 <noscript>Для карты нужен JavaScript.</noscript>
 </body>
 </html>
