@@ -6,6 +6,10 @@ const STATUS = C.statuses || {};
 const SIDE = C.sides || {};
 const FILES = (C.dataFiles || []).concat((C.files || []).map(f => f.file)).filter((f, i, a) => a.indexOf(f) === i);
 const ICON_RULES = C.icons || [];
+const SHOW_POINTS = C.showPoints === true;
+const CITY = Object.assign({lineOpacity: 0.35, fillOpacity: 0.1, lineWidth: 1}, C.cityStyle || {});
+const HIDE_ZONES = new Set((C.hideZones || []).map(s => String(s).trim().toLowerCase()).filter(Boolean));
+const isHiddenZone = f => HIDE_ZONES.has(String((f.properties || {}).fid).toLowerCase()) || HIDE_ZONES.has(String((f.properties || {}).name).toLowerCase());
 const DEFAULT_DATE = C.defaultDate || '2026-12-09';
 const R_EARTH = 6378137;
 const R_KM = 6371.0088;
@@ -392,20 +396,21 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     loadJson(f).then(fc => fc.features || []).catch(err => { showError('Файл ' + f + ' не загружен: ' + err.message); return []; })
   ));
   const rawFeatures = loaded.flat().filter(f => f && f.geometry);
-  const allFeatures = rawFeatures.map((f, i) => normalizeFeature(f, i));
+  const allFeatures = rawFeatures.map((f, i) => normalizeFeature(f, i)).filter(f => !isHiddenZone(f));
 
   const frontFeatures = allFeatures.filter(f => ['Polygon', 'MultiPolygon', 'LineString', 'MultiLineString'].includes(f.geometry.type));
-  const eventFeatures = allFeatures.filter(f => ['Point', 'MultiPoint'].includes(f.geometry.type));
+  const eventFeatures = SHOW_POINTS ? allFeatures.filter(f => ['Point', 'MultiPoint'].includes(f.geometry.type)) : [];
+  $('rowEvents').hidden = !SHOW_POINTS;
   const frontById = {}; frontFeatures.forEach(f => { frontById[f.properties.fid] = f; });
   const eventById = {}; eventFeatures.forEach(f => { eventById[f.properties.eid] = f; });
   const iconKeys = [...new Set(eventFeatures.map(f => f.properties.iconKey).filter(Boolean))];
 
-  const dates = snapshotDates(allFeatures);
+  const dates = snapshotDates(SHOW_POINTS ? allFeatures : (frontFeatures.length ? frontFeatures : allFeatures));
   if (!dates.length) dates.push(DEFAULT_DATE);
   if (allFeatures.some(f => f.properties && f.properties.demo)) $('banner').hidden = false;
 
   // условные обозначения: стороны и типы значков (без пояснений про статусы)
-  const usedIcons = [...new Map(eventFeatures.filter(f => f.properties.iconLabel).map(f => [f.properties.iconLabel, f.properties.iconColor])).entries()];
+  const usedIcons = !SHOW_POINTS ? [] : [...new Map(eventFeatures.filter(f => f.properties.iconLabel).map(f => [f.properties.iconLabel, f.properties.iconColor])).entries()];
   $('legend').innerHTML =
     Object.entries(SIDE).map(([k, v]) => `<div><span class="dot" style="background:${v.color}"></span>${esc(v.label)}</div>`).join('') +
     usedIcons.map(([label, color]) => `<div><span class="dot" style="background:${esc(color)}"></span>${esc(label)}</div>`).join('');
@@ -443,11 +448,11 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     map.setFilter('front-line-dot', ['all', ...baseConds(), stIs('disputed')]);
     const days = C.strikesWindowDays || 100000;
     const d = curDate();
-    map.setFilter('events', ['all', ['<=', ['get', 'date'], d], ['>=', ['get', 'date'], windowStart(d, days)]]);
+    if (map.getLayer('events')) map.setFilter('events', ['all', ['<=', ['get', 'date'], d], ['>=', ['get', 'date'], windowStart(d, days)]]);
     const vis = (id, on) => map.setLayoutProperty(id, 'visibility', on ? 'visible' : 'none');
     vis('front-fill', $('chkFill').checked);
     ['front-line-solid', 'front-line-dash', 'front-line-dot'].forEach(id => vis(id, $('chkOutline').checked));
-    vis('events', $('chkEvents').checked);
+    if (map.getLayer('events')) vis('events', $('chkEvents').checked);
     applyCompare();
   }
   // сравнение двух дат: контуры другой даты жёлтым пунктиром + разница площадей
@@ -567,25 +572,29 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     const firstSymbol = (map.getStyle().layers || []).find(l => l.type === 'symbol');
     const before = firstSymbol ? firstSymbol.id : undefined;
     addSrc('front', {type: 'FeatureCollection', features: frontFeatures});
-    addSrc('events', {type: 'FeatureCollection', features: eventFeatures});
+    if (SHOW_POINTS) addSrc('events', {type: 'FeatureCollection', features: eventFeatures});
     addSrc('measure', {type: 'FeatureCollection', features: []});
     addSrc('pin', {type: 'FeatureCollection', features: pinCoord ? [{type: 'Feature', properties: {}, geometry: {type: 'Point', coordinates: [pinCoord.lon, pinCoord.lat]}}] : []});
-    registerIcons();
+    if (SHOW_POINTS) registerIcons();
 
     const sideMatch = ['match', ['get', 'side'], 'ru', (SIDE.ru || {}).color || '#d64541', 'ua', (SIDE.ua || {}).color || '#2f6fd6', (SIDE.none || {}).color || '#7f8c8d'];
     const sideColor = ['coalesce', ['get', 'stroke'], ['get', 'fill'], sideMatch];
     const fillColor = ['coalesce', ['get', 'fill'], sideMatch];
     const op = k => (STATUS[k] || {}).op;
+    const isCity = ['==', ['get', 'kind'], 'city'];
 
     addLyr({id: 'front-fill', type: 'fill', source: 'front', paint: {
       'fill-color': fillColor,
-      'fill-opacity': ['match', ['get', 'status'], 'geolocated', op('geolocated') || 0.45, 'agreed', op('agreed') || 0.45, 'claimed', op('claimed') || 0.25, 'disputed', op('disputed') || 0.3, 0.25]}}, before);
-    addLyr({id: 'front-line-solid', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2.2}}, before);
-    addLyr({id: 'front-line-dash', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [3, 2]}}, before);
-    addLyr({id: 'front-line-dot', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': 2, 'line-dasharray': [1, 2]}}, before);
+      'fill-opacity': ['case', isCity, CITY.fillOpacity,
+        ['match', ['get', 'status'], 'geolocated', op('geolocated') || 0.45, 'agreed', op('agreed') || 0.45, 'claimed', op('claimed') || 0.25, 'disputed', op('disputed') || 0.3, 0.25]]}}, before);
+    const lineOp = ['case', isCity, CITY.lineOpacity, 1];
+    const lineW = w => ['case', isCity, CITY.lineWidth, w];
+    addLyr({id: 'front-line-solid', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': lineW(2.2), 'line-opacity': lineOp}}, before);
+    addLyr({id: 'front-line-dash', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': lineW(2), 'line-opacity': lineOp, 'line-dasharray': [3, 2]}}, before);
+    addLyr({id: 'front-line-dot', type: 'line', source: 'front', paint: {'line-color': sideColor, 'line-width': lineW(2), 'line-opacity': lineOp, 'line-dasharray': [1, 2]}}, before);
     addLyr({id: 'cmp-line', type: 'line', source: 'front', layout: {visibility: 'none'}, filter: ['==', ['get', 'date'], '__none__'],
       paint: {'line-color': '#ffcc00', 'line-width': 2.5, 'line-dasharray': [2, 2]}}, before);
-    addLyr({id: 'events', type: 'symbol', source: 'events', layout: {
+    if (SHOW_POINTS) addLyr({id: 'events', type: 'symbol', source: 'events', layout: {
       'icon-image': ['get', 'iconId'], 'icon-size': 1, 'icon-allow-overlap': true, 'icon-ignore-placement': true}});
     addLyr({id: 'pin', type: 'circle', source: 'pin', paint: {'circle-radius': 9, 'circle-color': '#ff2d55', 'circle-stroke-width': 3, 'circle-stroke-color': '#ffffff'}});
     addLyr({id: 'measure-fill', type: 'fill', source: 'measure', filter: ['==', ['geometry-type'], 'Polygon'], paint: {'fill-color': '#f1c40f', 'fill-opacity': 0.25}});
@@ -671,7 +680,8 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
       const area = geomAreaKm2(fr.geometry);
       showInfo(`<h3>${esc(q.name || 'Зона')}</h3><div><span class="badge">${esc(sd.label)}</span><span class="badge">${esc(st.label)}</span></div>` +
         `${q.note ? '<p style="white-space:pre-line">' + esc(q.note) + '</p>' : ''}${srcList(q.sources || q.note)}` +
-        (area > 0 ? `<div class="muted">Площадь контура: ${fmtKm2(area)}</div>` : ''));
+        (area > 0 ? `<div class="muted">Площадь контура: ${fmtKm2(area)}</div>` : '') +
+        (C.showIds ? `<div class="muted">ID: ${esc(q.fid)}</div>` : ''));
     }
   });
   map.on('mouseenter', 'front-fill', () => { if (!measuring) map.getCanvas().style.cursor = 'pointer'; });
