@@ -237,6 +237,7 @@ function parseCoordinates(text) {
 
 // ---- границы областей и районов в подложке: ищем слои по условию admin_level
 function evalFilter(f, props) {
+  if (f === false) return false;
   if (!Array.isArray(f) || !f.length) return true;
   const op = f[0];
   const key = k => (typeof k === 'string' ? props[k] : (Array.isArray(k) && k[0] === 'get' ? props[k[1]] : undefined));
@@ -263,6 +264,16 @@ function evalFilter(f, props) {
       const has = Array.isArray(vals) && vals.includes(a);
       return op === 'in' ? has : !has;
     }
+    case 'match': {
+      const a = key(f[1]);
+      if (a === undefined) return true;
+      const out = v => (v === true || v === false) ? v : evalFilter(v, props);
+      for (let i = 2; i + 1 < f.length; i += 2) {
+        const labels = Array.isArray(f[i]) ? f[i] : [f[i]];
+        if (labels.includes(a)) return out(f[i + 1]);
+      }
+      return out(f[f.length - 1]);
+    }
     default: return true;
   }
 }
@@ -279,6 +290,27 @@ function classifyBoundary(layers) {
   }
   return out;
 }
+// подписи в подложке: улицы, районы и области, города и сёла, страны
+const PLACE_GROUPS = {
+  countries: ['continent', 'country'],
+  regions: ['state', 'province', 'county', 'region', 'borough', 'suburb', 'quarter', 'neighbourhood'],
+  cities: ['city', 'town', 'village', 'hamlet', 'isolated_dwelling', 'locality']
+};
+function classifyLabels(layers) {
+  const out = {all: [], streets: [], countries: [], regions: [], cities: []};
+  const everyClass = [].concat(...Object.values(PLACE_GROUPS));
+  for (const l of layers || []) {
+    if (l.type !== 'symbol' || !l.layout || l.layout['text-field'] == null) continue;
+    out.all.push(l.id);
+    if (l['source-layer'] === 'transportation_name') { out.streets.push(l.id); continue; }
+    if (l['source-layer'] !== 'place') continue;
+    const pass = everyClass.filter(c => evalFilter(l.filter, {class: c}));
+    const groups = Object.keys(PLACE_GROUPS).filter(g => pass.some(c => PLACE_GROUPS[g].includes(c)));
+    if (groups.length === 1 && pass.every(c => PLACE_GROUPS[groups[0]].includes(c))) out[groups[0]].push(l.id);
+  }
+  return out;
+}
+const fmtLL = (lat, lon) => `${Number(lat).toFixed(6)}, ${Number(lon).toFixed(6)}`;
 // </logic>
 
 // ---------------------------------------------------------------- приложение
@@ -426,6 +458,7 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
   function setAttrib() {
     const A = C.attribution || {};
     $('attrib').textContent = [basemapKind === 'sat' ? A.satellite : A.vector, A.search].filter(Boolean).join(' · ');
+    $('attrib').hidden = C.showAttribution === false;
   }
   setAttrib();
   map = new maplibregl.Map({container: 'map', style: picked.style, center: [32, 48.5], zoom: 5, attributionControl: false});
@@ -433,7 +466,7 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
 
   let cur = pickDate(location.hash, dates);
   const curDate = () => dates[cur] || DEFAULT_DATE;
-  let pinCoord = null, measuring = false, measureMode = 'area', pts = [], boundary = {oblast: [], raion: []}, compareDate = null;
+  let pinCoord = null, measuring = false, measureMode = 'area', pts = [], redoPts = [], boundary = {oblast: [], raion: []}, compareDate = null;
 
   const isPoly = ['any', ['==', ['geometry-type'], 'Polygon'], ['==', ['geometry-type'], 'MultiPolygon']];
   const dateF = () => ['any', ['==', ['get', 'date'], curDate()], ['==', ['get', 'date'], DEFAULT_DATE]];
@@ -490,12 +523,24 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
   // границы областей и районов из подложки
   function applyBasemapToggles() {
     try {
-      boundary = classifyBoundary((map.getStyle() || {}).layers);
-      [['chkOblast', 'oblast'], ['chkRaion', 'raion']].forEach(([id, key]) => {
-        const has = boundary[key].length > 0;
-        $(id).disabled = !has;
-        $(id).title = has ? '' : 'Для этой подложки недоступно';
-        boundary[key].forEach(l => map.setLayoutProperty(l, 'visibility', $(id).checked ? 'visible' : 'none'));
+      const layers = (map.getStyle() || {}).layers || [];
+      boundary = classifyBoundary(layers);
+      const labels = classifyLabels(layers);
+      const roads = layers.filter(l => l.type === 'line' && l['source-layer'] === 'transportation').map(l => l.id);
+      const setVis = (ids, on) => ids.forEach(l => map.setLayoutProperty(l, 'visibility', on ? 'visible' : 'none'));
+      const lock = (id, has) => { $(id).disabled = !has; $(id).title = has ? '' : 'Для этой подложки недоступно'; };
+      [['chkOblast', 'oblast'], ['chkRaion', 'raion']].forEach(([id, key]) => { lock(id, boundary[key].length > 0); setVis(boundary[key], $(id).checked); });
+      lock('chkRoads', roads.length > 0); setVis(roads, $('chkRoads').checked);
+      // подписи: «Все подписи» и отдельные группы
+      const satLabels = !!map.getLayer('satlabels');
+      const allOn = $('chkLabelsAll').checked;
+      lock('chkLabelsAll', labels.all.length > 0 || satLabels);
+      setVis(labels.all, allOn);
+      if (satLabels) map.setLayoutProperty('satlabels', 'visibility', allOn ? 'visible' : 'none');
+      [['chkLabelsStreets', 'streets'], ['chkLabelsRegions', 'regions'], ['chkLabelsCities', 'cities'], ['chkLabelsCountries', 'countries']].forEach(([id, key]) => {
+        lock(id, labels[key].length > 0);
+        if (!allOn) $(id).disabled = true;              // «Все подписи» выключены: группы недоступны
+        else if (!$(id).checked) setVis(labels[key], false);
       });
     } catch (e) { console.warn('basemap toggles:', e); }
   }
@@ -509,12 +554,8 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     }
     const agg = aggregate(polyFeatures, d);
     const rows = Object.entries(agg).map(([side, st]) => {
-      const conf = (st.geolocated || 0) + (st.agreed || 0);
-      const parts = [];
-      if (conf) parts.push(`подтверждено ${fmtKm2(conf)}`);
-      if (st.claimed) parts.push(`заявлено ${fmtKm2(st.claimed)}`);
-      if (st.disputed) parts.push(`спорно ${fmtKm2(st.disputed)}`);
-      return `<div class="s"><span class="dot" style="background:${SIDE[side].color}"></span><b>${esc(SIDE[side].label)}</b>: ${parts.join(' · ')}</div>`;
+      const total = Object.values(st).reduce((a, b) => a + b, 0);
+      return `<div class="s"><span class="dot" style="background:${SIDE[side].color}"></span><b>${esc(SIDE[side].label)}</b>: ${fmtKm2(total)}</div>`;
     });
     $('stats').innerHTML = (rows.join('') || '<span class="muted">На эту дату полигонов нет.</span>') +
       '<div class="muted">Площади приблизительные, по нарисованным контурам.</div>';
@@ -662,25 +703,28 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
 
   // ---- клики по карте
   map.on('click', e => {
-    if (measuring) { pts.push([e.lngLat.lng, e.lngLat.lat]); drawMeasure(); return; }
+    if (measuring) { pts.push([e.lngLat.lng, e.lngLat.lat]); redoPts = []; drawMeasure(); return; }
+    const panelWasOpen = !$('settings').hidden || !$('searchPanel').hidden || !$('toolsPanel').hidden;
     openSettings(false); openSearch(false);
+    const coordsHtml = `<div class="muted">Координаты: ${fmtLL(e.lngLat.lat, e.lngLat.lng)}</div>`;
     const queryLayers = ['events', 'front-fill', 'front-line-solid', 'front-line-dash', 'front-line-dot']
       .filter(id => map.getLayer(id) && map.getLayoutProperty(id, 'visibility') !== 'none');
     const hits = map.queryRenderedFeatures(e.point, {layers: queryLayers});
-    if (!hits.length) { $('info').hidden = true; return; }
+    if (!hits.length) {
+      if (panelWasOpen) { $('info').hidden = true; return; }     // первое нажатие только закрывает панель
+      showInfo(`<h3>Точка на карте</h3>${coordsHtml}`); return;
+    }
     const h = hits[0], p = h.properties;
     if (h.layer.id === 'events') {
       const ev = eventById[p.eid] || {properties: p}, q = ev.properties;
       const st = STATUS[q.status] || STATUS.claimed || {label: ''};
       showInfo(`<h3>${esc(q.title || 'Удар')}</h3><div>${q.iconLabel ? `<span class="badge">${esc(q.iconLabel)}</span>` : ''}<span class="badge">${esc(st.label)}</span><span class="badge">${esc(fmtDate(q.date))}</span></div>` +
-        `<p style="white-space:pre-line">${esc(q.text || '')}</p>${srcList(q.sources || q.text)}`);
+        `<p style="white-space:pre-line">${esc(q.text || '')}</p>${srcList(q.sources || q.text)}${coordsHtml}`);
     } else {
       const fr = frontById[p.fid] || {properties: p}, q = fr.properties;
-      const st = STATUS[q.status] || STATUS.claimed || {label: ''}, sd = SIDE[q.side] || SIDE.none || {label: ''};
-      const area = geomAreaKm2(fr.geometry);
-      showInfo(`<h3>${esc(q.name || 'Зона')}</h3><div><span class="badge">${esc(sd.label)}</span><span class="badge">${esc(st.label)}</span></div>` +
-        `${q.note ? '<p style="white-space:pre-line">' + esc(q.note) + '</p>' : ''}${srcList(q.sources || q.note)}` +
-        (area > 0 ? `<div class="muted">Площадь контура: ${fmtKm2(area)}</div>` : '') +
+      const sd = SIDE[q.side] || SIDE.none || {label: ''};
+      showInfo(`<h3>${esc(q.name || 'Зона')}</h3><div><span class="badge">${esc(sd.label)}</span></div>` +
+        `${q.note ? '<p style="white-space:pre-line">' + esc(q.note) + '</p>' : ''}${srcList(q.sources || q.note)}${coordsHtml}` +
         (C.showIds ? `<div class="muted">ID: ${esc(q.fid)}</div>` : ''));
     }
   });
@@ -691,6 +735,8 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
 
   // ---- измерения: площадь и расстояние
   function drawMeasure() {
+    $('btnMeasureUndo').disabled = !pts.length;
+    $('btnMeasureRedo').disabled = !redoPts.length;
     const feats = pts.map(c => ({type: 'Feature', properties: {}, geometry: {type: 'Point', coordinates: c}}));
     if (measureMode === 'area') {
       if (pts.length >= 3) feats.push({type: 'Feature', properties: {}, geometry: {type: 'Polygon', coordinates: [[...pts, pts[0]]]}});
@@ -708,13 +754,13 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     }
   }
   function startMeasure(mode) {
-    measuring = true; measureMode = mode; pts = [];
+    measuring = true; measureMode = mode; pts = []; redoPts = [];
     $('measureChip').hidden = false; $('info').hidden = true; openSettings(false); openSearch(false);
     map.getCanvas().style.cursor = 'crosshair';
     drawMeasure();
   }
   function stopMeasure() {
-    measuring = false; pts = [];
+    measuring = false; pts = []; redoPts = [];
     $('measureChip').hidden = true;
     map.getCanvas().style.cursor = '';
     if (map.getSource('measure')) map.getSource('measure').setData({type: 'FeatureCollection', features: []});
@@ -722,8 +768,9 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
   }
   $('btnMeasure').onclick = () => { if (measuring) stopMeasure(); startMeasure('area'); };
   $('btnMeasureDist').onclick = () => { if (measuring) stopMeasure(); startMeasure('dist'); };
-  $('btnMeasureUndo').onclick = () => { pts.pop(); drawMeasure(); };
-  $('btnMeasureDone').onclick = () => { pts = []; drawMeasure(); };
+  $('btnMeasureUndo').onclick = () => { if (pts.length) redoPts.push(pts.pop()); drawMeasure(); };
+  $('btnMeasureRedo').onclick = () => { if (redoPts.length) pts.push(redoPts.pop()); drawMeasure(); };
+  $('btnMeasureDone').onclick = () => { pts = []; redoPts = []; drawMeasure(); };
   $('btnMeasureStop').onclick = stopMeasure;
 
   // ---- поиск: координаты или название города
@@ -791,7 +838,8 @@ const kindOf = mode => (mode === 'sat' ? 'sat' : (mode === 'dark' || (mode === '
     setDate(indexForDate(dates, v), true, v);
   };
   $('chkFill').onchange = $('chkOutline').onchange = $('chkEvents').onchange = $('chkCities').onchange = applyFilters;
-  $('chkOblast').onchange = $('chkRaion').onchange = applyBasemapToggles;
+  ['chkOblast', 'chkRaion', 'chkRoads', 'chkLabelsAll', 'chkLabelsStreets', 'chkLabelsRegions', 'chkLabelsCities', 'chkLabelsCountries']
+    .forEach(id => { $(id).onchange = applyBasemapToggles; });
   $('btnSettings').onclick = () => openSettings($('settings').hidden);
   $('btnSettingsClose').onclick = () => openSettings(false);
   $('btnTools').onclick = () => openTools($('toolsPanel').hidden);
