@@ -1,107 +1,126 @@
-// Настройки сайта. Меняй только то, что стоит справа от двоеточия: текст в кавычках, число или true/false.
-// Этот файл можно править отдельно, остальные файлы трогать не нужно.
-window.CONFIG = {
-  siteTitle: 'Карта',      // название вкладки в браузере
-  title: '',               // надпись на карте. Пусто = ничего не показывать
-  theme: 'auto',           // 'auto' (как в телефоне), 'light' (светлая), 'dark' (тёмная) или 'sat' (спутник)
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Карта</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<link rel="stylesheet" href="style.css?v=7">
+</head>
+<body>
+<div id="map"></div>
 
-  // Файлы с данными (лежат в этой же папке репозитория)
-  dataFiles: [
-    'Based War Map1.json',
-    'Based War Map2.json',
-    'Based War Map3.json'
-  ],
-  defaultDate: '2026-12-09',   // дата для объектов, у которых дата не найдена
-  showPoints: false,           // значки и точки (удары, аэропорты и т.д.): true = показывать, false = скрыть
-  hideZones: [],               // зоны, которые нужно убрать с карты: ID из карточки (например 'f_12') или название
-  showIds: false,              // в карточке зоны показывать ID (нужен только чтобы найти ID лишней зоны для hideZones)
-  showAttribution: true,       // источники карты в «Условных обозначениях». Лицензии OpenStreetMap и Esri требуют их указывать
-  cityStyle: {lineOpacity: 0.35, fillOpacity: 0.1, lineWidth: 1},   // контуры городов: чем меньше числа, тем бледнее
-  strikesWindowDays: 100000,   // сколько дней назад до выбранной даты показывать удары (100000 = все)
+<div id="tools">
+  <button id="btnSettings" class="icon" aria-label="Настройки" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" fill="none"/></svg>
+  </button>
+  <div id="btnDate" class="icon pill" aria-label="Выбрать дату">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3.5 10h17M8 3v4M16 3v4" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+    <span id="dateText">—</span>
+    <input id="datePick" type="date" aria-label="Выбрать дату">
+  </div>
+  <button id="btnSearch" class="icon" aria-label="Поиск" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+  </button>
+  <button id="btnTools" class="icon" aria-label="Инструменты" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="2" y="9.2" width="11.5" height="4.6" rx="1.2"/><path d="M4.6 13.8v-1.8M7 13.8v-2.4M9.4 13.8v-1.8M11.8 13.8v-2.4"/>
+      <circle cx="9.5" cy="4.6" r="1.5"/><circle cx="18" cy="3.8" r="1.5"/><path d="M11 4.4l5.5-.5M18.2 5.3l-.8 5"/>
+      <circle cx="4.8" cy="19" r="1.5"/><circle cx="12.5" cy="20.6" r="1.5"/><circle cx="20" cy="17.6" r="1.5"/><path d="M6.2 19l4.8 1.2M14 20l4.6-2M5.6 17.6l1.6-4"/>
+      <path d="M14.6 16.4l4.8-4.8 2 2-4.8 4.8-2.9.9z"/>
+    </svg>
+  </button>
+  <div id="titlePill" hidden></div>
+</div>
 
-  // Какие жёлтые контуры считать городами (оттенок 0-360, насыщенность 0-1)
-  cities: {hueMin: 40, hueMax: 70, minSat: 0.5},
+<div id="notices">
+  <div id="banner" hidden>ДЕМО-ДАННЫЕ: фигуры нарисованы для проверки сайта и не отражают реальную обстановку.</div>
+  <div id="toast" hidden></div>
+  <div id="err" hidden></div>
+</div>
 
-  // Значки точек, как в Google Maps: форма (plane, burst, factory, anchor, shield, dot) и цвет.
-  // Значок выбирается по словам в названии и описании точки. Первое совпадение побеждает.
-  // Если у точки в данных есть поле icon или marker-symbol с id или названием значка, берётся оно.
-  icons: [
-    {id: 'airport',  label: 'Аэропорт, аэродром',  glyph: 'plane',   color: '#1a73e8',
-     words: ['аэропорт', 'аеропорт', 'аэродром', 'аеродром', 'авиабаз', 'авіабаз', 'airport', 'airfield', 'air base']},
-    {id: 'port',     label: 'Порт',                glyph: 'anchor',  color: '#0b8043',
-     words: ['порт ', 'порту', 'порта', 'причал', 'seaport', 'harbor']},
-    {id: 'industry', label: 'НПЗ, завод, склад',   glyph: 'factory', color: '#7b1fa2',
-     words: ['нпз', 'завод', 'нефтебаз', 'нафтобаз', 'нафтопереробн', 'refinery', 'склад', 'депо', 'подстанц', 'електропідстанц']},
-    {id: 'military', label: 'Военный объект',      glyph: 'shield',  color: '#5f6368',
-     words: ['штаб', 'бригад', 'полигон', 'полігон', 'пво', 'ппо', 'зрк', 'військов', 'военн', 'military', 'пункт управ']},
-    {id: 'strike',   label: 'Удар, взрыв',         glyph: 'burst',   color: '#d93025',
-     words: ['удар', 'вибух', 'взрыв', 'ракет', 'бпла', 'дрон', 'шахед', 'атак', 'обстрел', 'обстріл', 'приліт', 'прилёт', 'strike', 'explosion', 'missile', 'drone']}
-  ],
+<section id="toolsPanel" hidden>
+  <div class="row between"><b data-t="tools">Инструменты</b><button id="btnToolsClose" aria-label="Закрыть">✕</button></div>
+  <div class="row">
+    <button id="btnMeasure" data-t="measure">Измерить площадь</button>
+    <button id="btnMeasureDist" data-t="measureDist">Измерить расстояние</button>
+  </div>
+  <div class="grp" data-t="compare">Сравнение дат</div>
+  <div class="row">
+    <span class="muted">Сравнить текущую дату с</span>
+    <input id="cmpPick" type="date" aria-label="Дата для сравнения">
+    <button id="btnCmpOff">Выключить</button>
+  </div>
+  <div id="cmpOut"></div>
+</section>
 
-  // Подложка карты
-  styleLight: 'https://tiles.openfreemap.org/styles/positron',
-  styleDark: 'https://tiles.openfreemap.org/styles/dark',
-  // Дороги в тёмной теме: цвет линии, цвет обводки и прозрачность (если выглядят «болотно», меняй здесь)
-  darkRoads: {color: '#555a62', casing: '#15181c', opacity: 0.85},
-  satellite: {
-    tiles: 'https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-    labels: 'https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',   // подписи поверх снимков, '' = без подписей
-    maxzoom: 18,
-    attribution: 'Esri, Maxar, Earthstar Geographics, and the GIS User Community'
-  },
+<section id="searchPanel" hidden>
+  <div class="row between"><b>Поиск: город или координаты</b><button id="btnSearchClose" aria-label="Закрыть">✕</button></div>
+  <div class="row">
+    <input id="coordInput" type="text" autocomplete="off" placeholder="Например: Малая Токмачка или 49.1778090, 37.5668515" data-ph="searchPlaceholder" aria-label="Город или координаты">
+    <button id="btnCoordGo" class="primary">Найти</button>
+  </div>
+  <div class="muted">Название города или места. Координаты: широта, долгота (градусы с точкой, градусы-минуты-секунды или ссылка Google Maps).</div>
+  <div id="coordOut"></div>
+  <div id="searchResults" class="results"></div>
+  <div class="row"><button id="btnCoordClear">Убрать метку</button></div>
+  <div class="muted">Поиск по названию: OpenStreetMap Nominatim.</div>
+</section>
 
-  // Подписи об источниках карты (показываются в настройках)
-  attribution: {
-    vector: '© OpenFreeMap, © OpenMapTiles, данные © OpenStreetMap contributors',
-    satellite: 'Снимки: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
-    search: 'Поиск по названию: OpenStreetMap Nominatim'
-  },
+<div id="measureChip" hidden>
+  <span id="measureOut"></span>
+  <div class="row">
+    <button id="btnMeasureUndo" class="arrow" aria-label="Убрать последнюю точку">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></svg>
+    </button>
+    <button id="btnMeasureRedo" class="arrow" aria-label="Вернуть точку">
+      <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5A5.5 5.5 0 0 0 4 14.5A5.5 5.5 0 0 0 9.5 20H13"/></svg>
+    </button>
+    <button id="btnMeasureDone">Сбросить</button>
+    <button id="btnMeasureStop" class="primary">Готово</button>
+  </div>
+</div>
 
-  // Поиск городов по названию (OpenStreetMap Nominatim)
-  geocoder: {url: 'https://nominatim.openstreetmap.org/search', lang: 'ru,uk', limit: 5},
+<aside id="info" hidden></aside>
 
-  // Стороны: подпись и цвет
-  sides: {
-    ru:   {label: 'Контроль РФ',          color: '#d64541'},
-    ua:   {label: 'ЗСУ вернули контроль', color: '#2f6fd6'},
-    none: {label: 'Серая зона',           color: '#7f8c8d'}
-  },
+<section id="settings" hidden>
+  <div class="row between"><b data-t="settings">Настройки</b><button id="btnSettingsClose" aria-label="Закрыть">✕</button></div>
 
-  // Статусы: подпись, прозрачность заливки и цвет значков по умолчанию
-  statuses: {
-    geolocated: {label: 'Геолокация',  op: 0.45, color: '#1e8449'},
-    agreed:     {label: 'Согласовано', op: 0.45, color: '#1e8449'},
-    claimed:    {label: 'Заявлено',    op: 0.25, color: '#d68910'},
-    disputed:   {label: 'Спорно',      op: 0.30, color: '#7d3c98'}
-  },
+  <div class="grp" data-t="groupData">Данные</div>
+  <label class="chk"><input type="checkbox" id="chkFill" checked> <span data-t="layersFill">Заливка зон</span></label>
+  <label class="chk"><input type="checkbox" id="chkOutline" checked> <span data-t="layersOutline">Обводка зон</span></label>
+  <label class="chk" id="rowEvents"><input type="checkbox" id="chkEvents" checked> <span data-t="layersEvents">Удары</span></label>
+  <label class="chk"><input type="checkbox" id="chkCities" checked> <span data-t="layersCities">Контуры городов</span></label>
 
-  // Надписи интерфейса
-  text: {
-    settings: 'Настройки',
-    tools: 'Инструменты',
-    compare: 'Сравнение дат',
-    searchPlaceholder: 'Например: Малая Токмачка или 49.1778090, 37.5668515',
-    groupData: 'Данные',
-    groupBase: 'Подложка',
-    layersFill: 'Заливка зон',
-    layersOutline: 'Обводка зон',
-    layersEvents: 'Удары',
-    layersCities: 'Контуры городов',
-    layersOblast: 'Границы областей',
-    layersRaion: 'Границы районов',
-    layersRoads: 'Дороги',
-    groupLabels: 'Подписи',
-    labelsAll: 'Все подписи',
-    labelsStreets: 'Названия улиц',
-    labelsRegions: 'Районы и области',
-    labelsCities: 'Города и сёла',
-    labelsCountries: 'Страны',
-    measure: 'Измерить площадь',
-    measureDist: 'Измерить расстояние',
-    legend: 'Условные обозначения',
-    theme: 'Карта',
-    themeLight: 'Светлая',
-    themeDark: 'Тёмная',
-    themeSat: 'Спутник'
-  }
-};
+  <div class="grp" data-t="groupBase">Подложка</div>
+  <label class="chk"><input type="checkbox" id="chkOblast" checked> <span data-t="layersOblast">Границы областей</span></label>
+  <label class="chk"><input type="checkbox" id="chkRaion" checked> <span data-t="layersRaion">Границы районов</span></label>
+  <label class="chk"><input type="checkbox" id="chkRoads" checked> <span data-t="layersRoads">Дороги</span></label>
+
+  <div class="grp" data-t="groupLabels">Подписи</div>
+  <label class="chk"><input type="checkbox" id="chkLabelsAll" checked> <span data-t="labelsAll">Все подписи</span></label>
+  <label class="chk sub"><input type="checkbox" id="chkLabelsStreets" checked> <span data-t="labelsStreets">Названия улиц</span></label>
+  <label class="chk sub"><input type="checkbox" id="chkLabelsRegions" checked> <span data-t="labelsRegions">Районы и области</span></label>
+  <label class="chk sub"><input type="checkbox" id="chkLabelsCities" checked> <span data-t="labelsCities">Города и сёла</span></label>
+  <label class="chk sub"><input type="checkbox" id="chkLabelsCountries" checked> <span data-t="labelsCountries">Страны</span></label>
+
+  <div id="stats"></div>
+  <details class="legend">
+    <summary data-t="legend">Условные обозначения</summary>
+    <div id="legend"></div>
+    <div id="attrib" class="muted"></div>
+  </details>
+  <div class="row">
+    <span class="muted" data-t="theme">Карта</span>
+    <button data-theme-btn="light" data-t="themeLight">Светлая</button>
+    <button data-theme-btn="dark" data-t="themeDark">Тёмная</button>
+    <button data-theme-btn="sat" data-t="themeSat">Спутник</button>
+  </div>
+</section>
+
+<script src="https://cdn.jsdelivr.net/npm/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="config.js?v=7"></script>
+<script src="app.js?v=7"></script>
+<noscript>Для карты нужен JavaScript.</noscript>
+</body>
+</html>
