@@ -14,7 +14,8 @@ window.CONFIG = {
   defaultDate: '2026-12-09',   // дата для объектов, у которых дата не найдена
   showPoints: false,           // значки и точки (удары, аэропорты и т.д.): true = показывать, false = скрыть
   hideZones: [],               // зоны, которые нужно убрать с карты: ID из карточки (например 'f_12') или название
-  showIds: true,               // в карточке зоны показывать ID (нужен, чтобы найти ID лишней зоны). Потом поставь false
+  showIds: false,              // в карточке зоны показывать ID (нужен только чтобы найти ID лишней зоны для hideZones)
+  showAttribution: true,       // источники карты в «Условных обозначениях». Лицензии OpenStreetMap и Esri требуют их указывать
   cityStyle: {lineOpacity: 0.35, fillOpacity: 0.1, lineWidth: 1},   // контуры городов: чем меньше числа, тем бледнее
   strikesWindowDays: 100000,   // сколько дней назад до выбранной даты показывать удары (100000 = все)
 
@@ -79,7 +80,7 @@ window.CONFIG = {
     settings: 'Настройки',
     tools: 'Инструменты',
     compare: 'Сравнение дат',
-    searchPlaceholder: 'Например, Херсон…',   // можно заменить на 'Координати или Город'
+    searchPlaceholder: 'Например: Малая Токмачка или 49.1778090, 37.5668515',
     groupData: 'Данные',
     groupBase: 'Подложка',
     layersFill: 'Заливка зон',
@@ -88,6 +89,13 @@ window.CONFIG = {
     layersCities: 'Контуры городов',
     layersOblast: 'Границы областей',
     layersRaion: 'Границы районов',
+    layersRoads: 'Дороги',
+    groupLabels: 'Подписи',
+    labelsAll: 'Все подписи',
+    labelsStreets: 'Названия улиц',
+    labelsRegions: 'Районы и области',
+    labelsCities: 'Города и сёла',
+    labelsCountries: 'Страны',
     measure: 'Измерить площадь',
     measureDist: 'Измерить расстояние',
     legend: 'Условные обозначения',
