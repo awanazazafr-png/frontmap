@@ -54,6 +54,8 @@ input[type=text]{flex:1;min-width:140px}
 #attrib{margin-top:10px;font-size:11px}
 label.chk{display:flex;align-items:center;gap:8px;font-size:15px;min-height:34px}
 label.chk input{width:20px;height:20px}
+label.chk.sub{margin-left:22px}
+button.arrow{width:46px;padding:0;display:flex;align-items:center;justify-content:center}
 #stats{font-size:13px;line-height:1.45;margin-top:8px}
 #stats .s{margin:2px 0}
 #coordOut{font-size:14px;margin:6px 0;word-break:break-word}
@@ -71,7 +73,7 @@ details summary{cursor:pointer;font-size:14px;margin:6px 0}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:1px 8px;font-size:12px;margin-right:4px}
 
 /* измерение площади */
-#measureChip{position:absolute;z-index:9;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);left:8px;right:8px;background:var(--bg);
+#measureChip{position:absolute;z-index:9;bottom:calc(env(safe-area-inset-bottom,0px) + 64px);left:8px;right:8px;background:var(--bg);
   border:1px solid var(--line);border-radius:12px;padding:6px 10px;box-shadow:var(--shadow);font-size:13px}
 #measureChip .row{margin:4px 0 0}
 
